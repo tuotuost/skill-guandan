@@ -194,8 +194,12 @@ function updateTimerDom(seconds) {
 
 function autoPlayOnTimeout() {
   if (state.phase !== PHASE.PLAY || state.currentSeat !== state.localSeat) return;
-  const prev = state.lastCombo && state.lastComboSeat !== state.localSeat ? state.lastCombo : null;
-  const choice = aiChoosePlay(state.hands[state.localSeat], prev, state.bankLevel);
+  const seat = state.localSeat;
+  const prev = state.lastCombo && state.lastComboSeat !== seat ? state.lastCombo : null;
+  const choice = aiChoosePlay(state.hands[seat], prev, state.bankLevel, {
+    seat,
+    lastComboSeat: state.lastComboSeat,
+  });
   toast(choice.action === 'pass' ? '超时，自动不出' : '超时，自动出牌');
   if (mode === 'online') {
     if (choice.action === 'pass') net.gameAction('pass', {});
@@ -222,8 +226,12 @@ function applyHint() {
     toast('未轮到你出牌');
     return;
   }
-  const prev = state.lastCombo && state.lastComboSeat !== state.localSeat ? state.lastCombo : null;
-  const choice = aiChoosePlay(state.hands[state.localSeat], prev, state.bankLevel);
+  const seat = state.localSeat;
+  const prev = state.lastCombo && state.lastComboSeat !== seat ? state.lastCombo : null;
+  const choice = aiChoosePlay(state.hands[seat], prev, state.bankLevel, {
+    seat,
+    lastComboSeat: state.lastComboSeat,
+  });
   if (choice.action === 'pass') {
     ui.selected = new Set();
     clearHintMemory();
@@ -656,7 +664,10 @@ window.__GUANDAN__ = {
         setState(runAITurn(state));
       } else {
         const prev = state.lastCombo && state.lastComboSeat !== seat ? state.lastCombo : null;
-        const choice = aiChoosePlay(state.hands[seat], prev, state.bankLevel);
+        const choice = aiChoosePlay(state.hands[seat], prev, state.bankLevel, {
+          seat,
+          lastComboSeat: state.lastComboSeat,
+        });
         if (choice.action === 'pass') {
           const r = pass(state, seat);
           if (r.error) break;

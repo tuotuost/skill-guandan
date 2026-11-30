@@ -338,7 +338,10 @@ export function runAITurn(state) {
 
   if (s.phase === PHASE.PLAY) {
     const prev = s.lastCombo && s.lastComboSeat !== seat ? s.lastCombo : null;
-    const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel);
+    const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel, {
+      seat,
+      lastComboSeat: s.lastComboSeat,
+    });
     if (choice.action === 'pass') {
       return pass(s, seat).state;
     }
