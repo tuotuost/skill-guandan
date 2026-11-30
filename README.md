@@ -31,6 +31,12 @@ npm start
 
 规则全文、实现边界与AI策略见 [docs/skills.md](docs/skills.md)。
 
+## 技能查看与发动限制
+
+- 牌桌顶部“查看技能组”可查看四人的完整已选技能组、原文与剩余次数，手机小屏也保留此入口；点击队友/对手技能图标只查看，不发动。
+- 所有主动技能在自己每次出牌回合最多成功使用1次；出牌/过牌后再次轮到自己才恢复。原有每局次数上限不变，被动技能不受该限制。
+- 查看、取消或错误请求不扣次数；已使用的主动技能不再高亮可发动，但仍可查看。单机、AI和服务端共用规则，不能通过刷新或重复发请求绕过。
+
 ## 手牌与提示体验
 
 - 技能奖励及时同步：出对3并获得对A时，即使张数不变也会正确换牌。
@@ -44,9 +50,11 @@ npm test
 npm run test:ai
 npm run test:skills
 npm run test:ui
+npm run test:turn-limit
 # 另开一个终端以 PORT=3081 启动服务器后验证四客户端联机
 npm run test:lan
 npm run test:reward:lan
+npm run test:turn-limit:lan
 npm run test:timing
 npm run test:timing:lan
 ```
@@ -57,6 +65,7 @@ npm run test:timing:lan
 
 - `js/skills/catalog.js`：9组技能原文与2选1候选分配。
 - `js/skills/engine.js`：技能触发、效果、次数、点数、交互与AI策略。
+- `js/skills/turn-limit.js`：权威出牌回合编号与每回合主动技能限次。
 - `js/game.js`：回合推进、技能弃牌出完结算、每局重新选组。
 - `js/ui.js` / `js/main.js`：选组、技能说明与选牌确认界面。
 - `js/hand-view.js`：按手牌ID同步并保留理牌模式。

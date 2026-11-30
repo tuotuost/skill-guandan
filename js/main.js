@@ -19,7 +19,7 @@ const hintCycle = createHintCycle();
 import {createCardEffectsRenderer, captureCardPositions} from './card-effects.js';
 import {
   showScreen, renderLobby, renderRoomWait, renderTable, renderSkillPick, toast,
-  bindHandSelection, getSelectedCards, $, showSkillDesc, hideSkillDesc, renderCard,
+  bindHandSelection, getSelectedCards, $, showSkillDesc, hideSkillDesc, showAllSkillGroups, renderCard,
 } from './ui.js';
 import { NetClient, defaultWsUrl } from './network.js';
 import {
@@ -454,7 +454,9 @@ function wire() {
     maybeFinishSkillPick();
   });
 
-  // Skill icons: click → desc; ready active → activate
+  $('#btn-view-skills')?.addEventListener('click', () => showAllSkillGroups(state));
+
+  // Skill icons: opponent/teammate always inspect; only an eligible self skill activates.
   document.addEventListener('click', (e) => {
     const icon = e.target.closest('.skill-icon');
     if (!icon) return;
@@ -465,6 +467,10 @@ function wire() {
     const inst = state.skills?.instances?.[seat];
     const sk = inst?.skills?.find((x) => x.id === skillId);
     if (!sk) return;
+    if (seat !== state.localSeat || icon.dataset.inspectOnly === '1') {
+      showSkillDesc(state, seat, skillId);
+      return;
+    }
 
     // Self active + eligible → start activation; else show description
     if (seat === state.localSeat && sk.type === 'active' && !(sk.usesLeft != null && sk.usesLeft <= 0)) {

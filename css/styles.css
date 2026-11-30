@@ -600,6 +600,9 @@ html, body {
   padding: 28px 32px;
   min-width: 320px;
   max-width: 90vw;
+  width: min(620px, 94vw);
+  max-height: 85vh;
+  overflow-y: auto;
   text-align: center;
   box-shadow: 0 16px 48px rgba(0,0,0,0.5);
 }
@@ -866,7 +869,7 @@ html, body {
 .skill-modal {
   position: absolute;
   inset: 0;
-  z-index: 25;
+  z-index: 80;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1033,4 +1036,20 @@ html, body {
 }
 @media (prefers-reduced-motion: reduce) {
   .card.just-gained { animation: none; outline: 2px solid var(--gold); }
+}
+/* Viewing is independent of whether a skill can be activated. */
+.skill-modal-body { white-space: pre-line; }
+.skill-overview-group { text-align: left; padding: 12px 0; border-bottom: 1px solid rgba(232,197,107,.25); }
+.skill-overview-group:last-child { border-bottom: none; }
+.skill-overview-group h3 { color: var(--gold); font-size: 1rem; margin: 0 0 8px; }
+.skill-overview-group p { margin: 8px 0 4px; }
+.skill-overview-meta { color: #9fd89f; font-size: .78rem; }
+.skill-icon.turn-used { filter: grayscale(.6); opacity: .72; }
+.skill-icon:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+#btn-view-skills { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 700px) {
+  #btn-view-skills { font-size: .75rem; padding: 6px 8px; }
+  .table-topbar { gap: 6px; padding: 6px 8px; }
+  .table-topbar .goal-chip { margin-left: 6px; padding: 4px 6px; font-size: .7rem; }
+  .table-topbar .scoreboard .col { min-width: 42px; padding: 4px 8px; }
 }

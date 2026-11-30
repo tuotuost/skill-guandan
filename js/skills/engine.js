@@ -4,6 +4,7 @@ import {COMBO, analyzeCombo} from '../rules.js';
 import {aiChoosePlay, _test as aiHelpers} from '../ai.js';
 import {getGroup, dealSkillOffers} from './catalog.js';
 import {PICK_SECONDS, PROMPT_SECONDS} from '../timing.js';
+import {beginPlayTurn, activeUsedThisTurn, markActiveUsed} from './turn-limit.js';
 
 const POINT_CAP = 5;
 const STAMP_COST = {SJ: 2, BJ: 3, wild: 4};
@@ -30,7 +31,7 @@ export function spawnMatchingRank(hand, rank) {
 export function emptySkillsState() {
   return {offered: [[],[],[],[]], chosen: [null,null,null,null], pickDeadline: null,
     instances: [null,null,null,null], points: [0,0,0,0], seenTypes: [], banners: [],
-    prompt: null, promptQueue: [], openingDone: [false,false,false,false], pendingTurn: null, effects: [], effectSerial: 0};
+    prompt: null, promptQueue: [], openingDone: [false,false,false,false], pendingTurn: null, effects: [], effectSerial: 0, activeUsedTurn: [null,null,null,null]};
 }
 export function beginSkillPick(state, rng = Math.random) {
   const s = clone(state);
@@ -78,7 +79,10 @@ export function materializeInstances(state) {
 const alive = (s, seat) => !!s.seats[seat] && !s.finished[seat];
 const findSkill = (inst, key) => inst?.skills.find(sk => sk.key === key && (sk.usesLeft == null || sk.usesLeft > 0));
 const byId = (inst, id) => inst?.skills.find(sk => sk.id === id);
-const consume = sk => {if (sk.usesLeft != null) sk.usesLeft = Math.max(0, sk.usesLeft - 1);};
+function consume(sk, state, seat) {
+  if (sk.usesLeft != null) sk.usesLeft = Math.max(0, sk.usesLeft - 1);
+  if (sk.type === 'active') markActiveUsed(state, seat);
+}
 function banner(s, seat, sk, effect) {
   const text = seatLabel(s, seat) + ' 使用【' + sk.name + '】' + effect;
   s.skills.banners = [...s.skills.banners.slice(-19), {id: 'b-' + Date.now() + '-' + Math.random(), text, at: Date.now()}];
@@ -112,7 +116,7 @@ function addPoints(s, seat, sk) {
   const pts = s.skills.points[seat];
   if (pts >= POINT_CAP) return;
   s.skills.points[seat] = pts + 1;
-  consume(sk);
+  consume(sk, s, seat);
   banner(s, seat, sk, '获得1点点数');
   const redeem = findSkill(s.skills.instances[seat], 'threshold_redeem');
   if (!redeem) return;
@@ -147,7 +151,7 @@ export function afterPlaySkills(state, actorSeat, combo, playedCards) {
     const own = findSkill(s.skills.instances[actorSeat], 'own_straight_wild');
     if (own && alive(s, actorSeat)) {
       const card = spawnWild(s.bankLevel);
-      give(s, actorSeat, card); consume(own);
+      give(s, actorSeat, card); consume(own, s, actorSeat);
       recordCardEffect(s, {kind: 'gain', seat: actorSeat, cards: [card], label: '获得【逢人配】', skillName: own.name});
       banner(s, actorSeat, own, '获得一张【逢人配】级牌');
     }
@@ -167,7 +171,7 @@ export function afterPlaySkills(state, actorSeat, combo, playedCards) {
       if (!ranks.length) continue;
       const rank = ranks[Math.floor(Math.random() * ranks.length)];
       const card = spawnMatchingRank(s.hands[seat], rank);
-      give(s, seat, card); consume(sk);
+      give(s, seat, card); consume(sk, s, seat);
       recordCardEffect(s, {kind: 'gain', seat, cards: [card], label: '对子补充至三张', skillName: sk.name});
       banner(s, seat, sk, '获得1张牌（对子补充至三张）');
     }
@@ -210,6 +214,7 @@ export function skillEligible(state, seat, skillId) {
   if (state.skills.prompt) return no('请先处理待确认技能');
   if (sk.usesLeft != null && sk.usesLeft <= 0) return no('次数用尽');
   if (state.currentSeat !== seat) return no('未轮到你');
+  if (activeUsedThisTurn(state, seat)) return no('本回合已使用主动技能，每回合限1次');
   switch (sk.key) {
     case 'stamp_buy': if (state.skills.points[seat] < 2) return no('点数不足（至少2）'); break;
     case 'random_jqk': break;
@@ -238,12 +243,12 @@ export function resolveSkillAction(state, seat, action = {}) {
     const sk = byId(s.skills.instances[seat], action.skillId);
     if (sk.key === 'random_jqk') {
       const card = spawnRank(['J','Q','K'][Math.floor(Math.random() * 3)]);
-      give(s, seat, card); consume(sk);
+      give(s, seat, card); consume(sk, s, seat);
       recordCardEffect(s, {kind: 'gain', seat, cards: [card], label: '获得J/Q/K手牌', skillName: sk.name});
       banner(s, seat, sk, '随机获得1张J/Q/K手牌');
       return {state: s, error: null};
     }
-    const p = {kind: sk.key, seat, skillId: sk.id, skillName: sk.name, cancelable: true};
+    const p = {kind: sk.key, seat, skillId: sk.id, skillName: sk.name, cancelable: true, activeTurn: s.turnSerial ?? 0};
     if (sk.key === 'stamp_buy') {
       p.title = sk.name + '：选择获得的牌';
       p.options = [{id: 'SJ', label: '小王', cost: 2}, {id: 'BJ', label: '大王', cost: 3}, {id: 'wild', label: '逢人配', cost: 4}];
@@ -268,11 +273,12 @@ export function resolveSkillAction(state, seat, action = {}) {
   if (action.kind === 'cancel' || action.cancel) {
     // A mandatory discard times out to a legal automatic choice, never a skipped effect.
     if (p.cancelable === false) return resolveSkillAction(state, seat, aiPromptAction(state, p));
-    if (p.kind === 'opening_gift') {s.skills.openingDone[seat] = true; consume(sk);}
+    if (p.kind === 'opening_gift') {s.skills.openingDone[seat] = true; consume(sk, s, seat);}
     nextPrompt(s);
     return {state: s, error: null};
   }
   if (action.kind !== 'confirm') return fail('无效技能动作');
+  if (sk.type === 'active' && (s.currentSeat !== seat || p.activeTurn !== (s.turnSerial ?? 0) || activeUsedThisTurn(s, seat))) return fail('主动技能确认已失效或本回合已使用');
   const ids = action.cardIds || (action.cardId ? [action.cardId] : []);
   if (!Array.isArray(ids) || new Set(ids).size !== ids.length) return fail('不能重复选择同一张牌');
   if (p.kind === 'stamp_buy') {
@@ -281,14 +287,14 @@ export function resolveSkillAction(state, seat, action = {}) {
     if (!cost || s.skills.points[seat] < cost) return fail('点数不足或选项无效');
     s.skills.points[seat] -= cost;
     const card = opt === 'wild' ? spawnWild(s.bankLevel) : spawnCard(opt, opt);
-    give(s, seat, card); consume(sk);
+    give(s, seat, card); consume(sk, s, seat);
     recordCardEffect(s, {kind: 'gain', seat, cards: [card], label: '获得' + cardLabel(card), skillName: sk.name});
     banner(s, seat, sk, '获得 ' + cardLabel(card));
   } else if (p.kind === 'bomb_discard') {
     if (ids.length !== 1) return fail('请选择弃置1张手牌');
     const card = s.hands[seat].find(c => c.id === ids[0]);
     if (!card) return fail('手牌不匹配');
-    take(s, seat, ids); consume(sk);
+    take(s, seat, ids); consume(sk, s, seat);
     recordCardEffect(s, {kind: 'discard', seat, cards: [card], label: '弃置1张手牌', skillName: sk.name});
     banner(s, seat, sk, '弃置 ' + cardLabel(card));
   } else if (p.kind === 'steal_from_straight' || p.kind === 'seize_pass') {
@@ -303,7 +309,7 @@ export function resolveSkillAction(state, seat, action = {}) {
     if (s.lastCombo.cards) s.lastCombo.cards = s.lastCombo.cards.filter(c => !ids.includes(c.id));
     for (const card of cards) give(s, seat, card);
     recordCardEffect(s, {kind: 'gain', seat, fromSeat: p.fromSeat, cards, label: '获得' + cards.length + '张牌', skillName: sk.name});
-    consume(sk); banner(s, seat, sk, '获得 ' + cards.map(cardLabel).join('、'));
+    consume(sk, s, seat); banner(s, seat, sk, '获得 ' + cards.map(cardLabel).join('、'));
     nextPrompt(s);
     return {state: s, error: null, forcePass: p.kind === 'seize_pass'};
   } else if (p.kind === 'force_a2345') {
@@ -317,7 +323,7 @@ export function resolveSkillAction(state, seat, action = {}) {
     s.played = [[],[],[],[]]; s.played[p.fromSeat] = fake;
     s.lastCombo = analyzeCombo(fake, s.bankLevel);
     s.passCount = 0;
-    consume(sk); banner(s, seat, sk, '将上一手牌变成【A2345】顺子');
+    consume(sk, s, seat); banner(s, seat, sk, '将上一手牌变成【A2345】顺子');
   } else if (p.kind === 'cede_lead') {
     if (!validTarget(s, seat, action.targetSeat)) return fail('请选择其他未出完的玩家');
     const cards = sortHand(s.hands[seat], s.bankLevel).slice(-2);
@@ -325,9 +331,11 @@ export function resolveSkillAction(state, seat, action = {}) {
     take(s, seat, cards.map(c => c.id));
     recordCardEffect(s, {kind: 'discard', seat, cards, label: '弃置最大的2张牌', skillName: sk.name});
     s.lastCombo = null; s.lastComboSeat = null; s.passCount = 0;
-    s.played = [[],[],[],[]]; s.currentSeat = action.targetSeat; s.leadSeat = action.targetSeat;
+    s.played = [[],[],[],[]];
+    consume(sk, s, seat); // Spend the departing player's turn, not the recipient's.
+    beginPlayTurn(s, action.targetSeat); s.leadSeat = action.targetSeat;
     s.skills.pendingTurn = null;
-    consume(sk); banner(s, seat, sk, '弃置 ' + cards.map(cardLabel).join('、') + '，将牌权交给 ' + seatLabel(s, action.targetSeat));
+    banner(s, seat, sk, '弃置 ' + cards.map(cardLabel).join('、') + '，将牌权交给 ' + seatLabel(s, action.targetSeat));
   } else if (p.kind === 'opening_gift') {
     if (ids.length > 2) return fail('最多交出2张牌');
     if (ids.length && !validTarget(s, seat, action.targetSeat)) return fail('请选择其他玩家');
@@ -335,7 +343,7 @@ export function resolveSkillAction(state, seat, action = {}) {
     const cards = take(s, seat, ids);
     for (const card of cards) give(s, action.targetSeat, card);
     recordCardEffect(s, {kind: 'transfer', seat, targetSeat: action.targetSeat, cards, label: '交出' + cards.length + '张手牌', skillName: sk.name});
-    consume(sk); s.skills.openingDone[seat] = true;
+    consume(sk, s, seat); s.skills.openingDone[seat] = true;
     if (cards.length) banner(s, seat, sk, '将' + cards.length + '张手牌交给 ' + seatLabel(s, action.targetSeat));
   } else return fail('未知技能动作');
   nextPrompt(s);

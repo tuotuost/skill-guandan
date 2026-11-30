@@ -11,6 +11,7 @@ import {
 } from './rules.js';
 import { aiChoosePlay, aiChooseTribute, aiChooseReturnTribute } from './ai.js';
 import { defaultArrange } from './arrange.js';
+import {beginPlayTurn} from './skills/turn-limit.js';
 import {
   beginSkillPick, materializeInstances, afterDealSkills, afterPlaySkills,
   afterPassSkills, runAISkills, clearSkillPointsOnSettle, emptySkillsState,
@@ -42,6 +43,7 @@ export function createInitialState(opts = {}) {
     hands: [[], [], [], []],
     arranged: [null, null, null, null],
     currentSeat: 0,
+    turnSerial: 0,
     leadSeat: 0,
     lastCombo: null,
     lastComboSeat: null,
@@ -117,6 +119,8 @@ export function startHand(state, { withTribute = false } = {}) {
   s.settlement = null;
   s.message = '';
   s.history = [];
+  s.turnSerial = 0;
+  if (s.skills) s.skills.activeUsedTurn = [null, null, null, null];
   // Points reset each hand; keep chosen group / rematerialize uses
   if (s.skills?.chosen?.every(Boolean)) {
     s = materializeInstances(s);
@@ -128,7 +132,7 @@ export function startHand(state, { withTribute = false } = {}) {
   } else {
     s.phase = PHASE.PLAY;
     // First hand: seat 0 leads; after tribute, head of last hand or random
-    s.currentSeat = s.tributeState?.firstLead ?? 0;
+    beginPlayTurn(s, s.tributeState?.firstLead ?? 0);
     s.leadSeat = s.currentSeat;
     s.tributeState = null;
     s.message = `${seatName(s, s.currentSeat)} 出牌`;
@@ -240,9 +244,8 @@ export function pass(state, seat) {
     s.passCount = 0;
     s.played = [[], [], [], []];
     // Next to play is lastCombo winner — but find next active from lead
-    s.currentSeat = nextActive(s, s.leadSeat - 1); // will +1 in advance... set directly
-    s.currentSeat = s.leadSeat;
-    if (s.finished[s.currentSeat]) s.currentSeat = nextActive(s, s.currentSeat);
+    const leader = s.finished[s.leadSeat] ? nextActive(s, s.leadSeat) : s.leadSeat;
+    beginPlayTurn(s, leader);
     s.message = `${seatName(s, s.currentSeat)} 继续出牌`;
     return { state: s, error: null };
   }
@@ -256,7 +259,7 @@ export function pass(state, seat) {
 }
 
 function advanceTurn(s) {
-  s.currentSeat = nextActive(s, s.currentSeat);
+  beginPlayTurn(s, nextActive(s, s.currentSeat));
   s.message = `${seatName(s, s.currentSeat)} 出牌`;
   return s;
 }
@@ -374,7 +377,7 @@ export function submitReturnTribute(state, fromSeat, cardId) {
 
   if (s.tributeState.returnSteps.every((t) => t.card)) {
     s.phase = PHASE.PLAY;
-    s.currentSeat = s.tributeState.firstLead;
+    beginPlayTurn(s, s.tributeState.firstLead);
     s.leadSeat = s.currentSeat;
     s.lastCombo = null;
     s.message = `${seatName(s, s.currentSeat)} 出牌`;

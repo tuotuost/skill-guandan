@@ -11,7 +11,7 @@ export function randomAITurnDelay(rng = Math.random) {
 }
 export const createTurnClock = () => ({key: null, deadline: null, paused: false, remaining: TURN_SECONDS * 1000});
 export function turnKey(state) {
-  return [state.roomId, state.skills?.pickDeadline, state.history?.length || 0, state.currentSeat].join(':');
+  return [state.roomId, state.skills?.pickDeadline, state.history?.length || 0, state.currentSeat, state.turnSerial ?? 0].join(':');
 }
 /** Skill confirmations have their own 30s; pause the normal turn clock, don't reset it on card gain. */
 export function syncTurnClock(state, clock, now = Date.now()) {

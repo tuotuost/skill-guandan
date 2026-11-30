@@ -35,6 +35,11 @@ function action(s, seat, payload, integrated=false) {
 function activate(s, seat, key) {
   return action(s,seat,{kind:'activate',skillId:skill(s,seat,key).id});
 }
+function cycleLead(s) {
+  const r=playCards(s,0,[s.hands[0][0]]);assert.equal(r.error,null);s=r.state;
+  for(const seat of [1,2,3]){const r=pass(s,seat);assert.equal(r.error,null);s=r.state;}
+  assert.equal(s.currentSeat,0);return s;
+}
 const triple = () => ranks('7','7','7');
 const fullhouse = () => ranks('7','7','7','9','9');
 const straight = () => ranks('3','4','5','6','7');
@@ -94,7 +99,7 @@ test('UI renders exactly two group cards and the unchanged original description'
     for(let i=0;i<2;i++)for(const sk of getGroup(s.skills.offered[0][i]).skills)assert.ok(cards[i].innerHTML.includes(escapeHtml(sk.text)));
     s=base();showSkillDesc(s,0,'G01b');
     assert.equal(nodes.get('#skill-desc-title').textContent,'技能组1');
-    assert.equal(nodes.get('#skill-desc-body').textContent,getGroup('G01').skills[1].text);
+    assert.equal(nodes.get('#skill-desc-body').textContent,getGroup('G01').skills.map(sk=>sk.text).join('\n\n'));
   } finally {globalThis.document=old;}
 });
 test('G01 earns only five points from passing, cap five and never from a play', () => {
@@ -196,13 +201,15 @@ test('G06 active random J/Q/K, three uses; never triggered by bombs',()=>{
   for(let i=0;i<3;i++) {
     const ids=new Set(s.hands[0].map(c=>c.id));s=activate(s,0,'random_jqk');
     const added=s.hands[0].filter(c=>!ids.has(c.id));assert.equal(added.length,1);assert.ok(['J','Q','K'].includes(added[0].rank));
+    assert.ok(!skillEligible(s,0,'G06a').ok);
+    if(i<2)s=cycleLead(s);
   }
   assert.equal(skill(s,0,'random_jqk').usesLeft,0);assert.ok(!skillEligible(s,0,'G06a').ok);
 });
-test('G06 AI uses the active three times instead of waiting for a bomb',()=>{
+test('G06 AI uses once per turn across three turns, not three times in one turn',()=>{
   let s=base({0:'G06'});const n=s.hands[0].length;
-  for(let i=0;i<3;i++)s=runAISkills(s);
-  assert.equal(s.hands[0].length,n+3);assert.equal(skill(s,0,'random_jqk').usesLeft,0);
+  for(let i=0;i<3;i++){s=runAISkills(s);const after=s.hands[0].length;s=runAISkills(s);assert.equal(s.hands[0].length,after);if(i<2)s=cycleLead(s);}
+  assert.equal(s.hands[0].length,n+1);assert.equal(skill(s,0,'random_jqk').usesLeft,0);
 });
 test('G07 opening gift transfers two physical cards once; passive cannot be reactivated',()=>{
   let s=afterDealSkills(base({0:'G07'}));const ids=s.hands[0].slice(0,2).map(c=>c.id);const n=s.hands[1].length;

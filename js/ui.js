@@ -9,6 +9,7 @@ import {
 import { levelView, seatName, teamOf, PHASE } from './game.js';
 import { getGroup } from './skills/catalog.js';
 import { skillEligible } from './skills/engine.js';
+import {activeUsedThisTurn} from './skills/turn-limit.js';
 
 export function $(sel, root = document) { return root.querySelector(sel); }
 export function $all(sel, root = document) { return [...root.querySelectorAll(sel)]; }
@@ -257,7 +258,7 @@ function renderMySkills(state, ui) {
   renderSkillIcons(host, state, state.localSeat, ui, { compact: false });
 }
 
-function renderSkillIcons(host, state, seat, ui, { compact }) {
+export function renderSkillIcons(host, state, seat, ui, { compact }) {
   host.innerHTML = '';
   const inst = state.skills?.instances?.[seat];
   if (!inst?.skills?.length) return;
@@ -275,7 +276,11 @@ function renderSkillIcons(host, state, seat, ui, { compact }) {
     btn.innerHTML = `${escapeHtml(sk.icon || sk.name[0] || '?')}<span class="badge">${usesText}</span>${compact ? '' : `<span class="lab">${escapeHtml(sk.name)}</span>`}`;
     btn.dataset.skillId = sk.id;
     btn.dataset.seat = String(seat);
-    btn.title = sk.name;
+    btn.dataset.inspectOnly = seat !== state.localSeat ? '1' : '0';
+    const used = sk.type === 'active' && state.currentSeat === seat && activeUsedThisTurn(state, seat);
+    btn.title = (inst.groupName || sk.name) + ' · 点击查看完整技能组' + (sk.type === 'active' ? ' · 每回合限1次' : '') + (used ? ' · 本回合已使用' : '');
+    btn.setAttribute('aria-label', seatName(state, seat) + '的' + (inst.groupName || sk.name) + '：' + sk.text);
+    if (used) btn.classList.add('turn-used');
 
     if (!dead && seat === state.localSeat && sk.type === 'active') {
       const elig = skillEligible(state, seat, sk.id);
@@ -320,16 +325,40 @@ function renderSkillBanner(state, ui) {
   );
 }
 
+function skillMeta(state, seat, sk) {
+  const uses = sk.usesLeft == null ? '不限' : `${sk.usesLeft}/${sk.maxUses ?? sk.usesLeft}`;
+  const turn = sk.type === 'active' ? ' · 每回合限1次' + (state.currentSeat === seat && activeUsedThisTurn(state, seat) ? ' · 本回合已使用' : '') : '';
+  return `${sk.type === 'active' ? '主动' : '被动'} · 剩余 ${uses}${turn}`;
+}
+/** Every seat exposes its chosen group; looking never dispatches a skill action. */
 export function showSkillDesc(state, seat, skillId) {
   const inst = state.skills?.instances?.[seat];
-  const sk = inst?.skills?.find((x) => x.id === skillId);
-  if (!sk) return;
+  if (!inst?.skills?.some(sk => sk.id === skillId)) return;
   const panel = $('#skill-desc-panel');
-  $('#skill-desc-title').textContent = inst.groupName || sk.name;
-  $('#skill-desc-body').textContent = sk.text;
-  const uses = sk.usesLeft == null ? '不限' : `${sk.usesLeft}/${sk.maxUses ?? sk.usesLeft}`;
-  $('#skill-desc-meta').textContent = `${sk.type === 'active' ? '主动' : '被动'} · 剩余 ${uses} · ${seatName(state, seat)}`;
+  $('#skill-desc-title').textContent = inst.groupName;
+  $('#skill-desc-body').textContent = inst.skills.map(sk => sk.text).join('\n\n');
+  $('#skill-desc-meta').textContent = seatName(state, seat) + ' · ' + inst.skills.map(sk => skillMeta(state, seat, sk)).join('；');
   panel.classList.remove('hidden');
+}
+/** Always-visible entry also works on small screens where left/right seats are hidden. */
+export function showAllSkillGroups(state) {
+  $('#skill-desc-title').textContent = '本局技能组';
+  const body = $('#skill-desc-body');body.innerHTML = '';
+  for (let seat = 0; seat < 4; seat++) {
+    const inst = state.skills?.instances?.[seat];
+    const section = document.createElement('section');section.className = 'skill-overview-group';
+    const title = document.createElement('h3');
+    const relation = seat === state.localSeat ? '自己' : teamOf(seat) === teamOf(state.localSeat) ? '队友' : '对手';
+    title.textContent = seatName(state, seat) + '（' + relation + '） · ' + (inst?.groupName || '尚未选择');
+    section.appendChild(title);
+    for (const sk of inst?.skills || []) {
+      const text = document.createElement('p');text.textContent = sk.text;section.appendChild(text);
+      const meta = document.createElement('div');meta.className = 'skill-overview-meta';meta.textContent = skillMeta(state, seat, sk);section.appendChild(meta);
+    }
+    body.appendChild(section);
+  }
+  $('#skill-desc-meta').textContent = '仅查看，不会发动技能；主动技能每回合限1次，原有每局次数上限不变。';
+  $('#skill-desc-panel').classList.remove('hidden');
 }
 
 export function hideSkillDesc() {

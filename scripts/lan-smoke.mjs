@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import {randomUUID} from 'node:crypto';
 import {aiChoosePlay} from '../js/ai.js';
+import {skillEligible} from '../js/skills/engine.js';
 import {syncHandView, handChanged} from '../js/hand-view.js';
 import {newCardEffects} from '../js/card-effects.js';
 const effectIds=new Set();let sameLengthChanges=0;
@@ -98,7 +99,7 @@ try {
     }
     const seat=s.currentSeat;const own=sessions[seat].state;
     const instance=own.skills.instances[seat];
-    const active=instance.skills.find(sk=>sk.type==='active' && (sk.usesLeft===null || sk.usesLeft>0) && (
+    const active=instance.skills.find(sk=>sk.type==='active' && skillEligible(own,seat,sk.id).ok && (sk.usesLeft===null || sk.usesLeft>0) && (
       sk.key==='random_jqk' || (sk.key==='stamp_buy' && own.skills.points[seat]>=2) ||
       (sk.key==='seize_pass' && own.lastCombo && own.lastComboSeat!==seat && own.played[own.lastComboSeat].length>0) ||
       (sk.key==='force_a2345' && own.lastCombo && own.lastComboSeat!==seat && own.hands[seat].filter(c=>c.isJoker || ['Q','K','A'].includes(c.rank)).length>=3) ||
