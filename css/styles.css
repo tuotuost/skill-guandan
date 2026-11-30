@@ -887,7 +887,8 @@ html, body {
 .skill-modal-body {
   font-size: 0.9rem;
   line-height: 1.55;
-  opacity: 0.92;
+  color: #fff;
+  opacity: 1;
   margin-bottom: 8px;
 }
 .skill-modal-meta {
