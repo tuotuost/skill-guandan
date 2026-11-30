@@ -68,7 +68,7 @@ try {
   assert.ok(fixture.pair.every(c=>!after.hands[0].some(h=>h.id===c.id)));
   assert.equal(syncHandView(before,after,ui),true);assert.equal(ui.selected.size,0);
   assert.deepEqual(ui.groups.flatMap(g=>g.cards).map(c=>c.id).sort(),after.hands[0].map(c=>c.id).sort());
-  const effects=newCardEffects(before,after,new Set());assert.equal(effects.length,1);assert.equal(effects[0].label,'获得对【A】');assert.equal(effects[0].cards.length,2);
+  const effects=newCardEffects(before,after,new Set()).filter(e=>e.kind==='gain');assert.equal(effects.length,1);assert.equal(effects[0].label,'获得对【A】');assert.equal(effects[0].cards.length,2);
   for(let i=1;i<4;i++){const effect=clients[i].state.skills.effects.find(e=>e.id===effects[0].id);assert.deepEqual(effect.cards,[{hidden:true},{hidden:true}]);}
   console.log('PASS: exact real-server reproduction: play pair 3 at third point; hand count unchanged at '+after.hands[0].length+'; old pair removed, new pair A synchronized immediately, one paired animation event, other clients see backs; fixture attempts='+fixture.attempt);
 } catch(e){console.error(e.stack);process.exitCode=1;}

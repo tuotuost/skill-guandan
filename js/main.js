@@ -43,6 +43,7 @@ let hintSelectionKey = null;
 const ui = {
   selected: new Set(),
   pendingGainIds: new Set(),
+  pendingPlayIds: new Set(),
   groups: null,
   arrangeMode: 'none', // none | auto | manual
   manualSpecs: [],

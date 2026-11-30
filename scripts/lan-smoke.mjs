@@ -37,7 +37,7 @@ async function connect(index) {
           if(before.hands[session.seat].length===next.hands[session.seat].length && handChanged(before.hands[session.seat],next.hands[session.seat]))sameLengthChanges++;
           for(const effect of newCardEffects(before,next,session.seenEffects)) {
             effectIds.add(effect.id);
-            const visible=effect.seat===session.seat || (effect.kind==='transfer' && effect.targetSeat===session.seat);
+            const visible=effect.kind==='play' || effect.seat===session.seat || (effect.kind==='transfer' && effect.targetSeat===session.seat);
             assert.ok(effect.cards.every(c=>visible?!!c.id:c.hidden===true && !c.id && !c.rank && !c.suit));
           }
         }

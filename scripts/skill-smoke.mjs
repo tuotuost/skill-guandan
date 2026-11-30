@@ -55,7 +55,7 @@ test('catalog: exactly nine groups and thirteen original descriptions, no duplic
     ['被动，你打出顺子后，获取一张【逢人配】级牌，限1次','被动，其他任意玩家打出顺子时，你可以从这个顺子中选择1张牌放到自己的手牌 限2次'],
     ['被动，场上任意玩家打出三张或三带二时，将你手牌中的对子补充至三张 限3次'],
     ['主动，随机从JQK中获得1张牌加入手牌，限3次'],
-    ['被动，开局时，你可以选择将最多两张手牌交给其他任意一名玩家 限1次','主动，若你拥有牌权，可以弃掉自己最大的2张牌，将牌权选择交给另一名玩家'],
+    ['被动，开局时，你可以选择将最多两张手牌交给其他任意一名玩家 限1次','主动，若你拥有牌权，可以弃掉自己最大的2张牌，将牌权选择交给另一名玩家，限1次'],
     ['主动，轮到你压牌时，你可以从上一个玩家打出的牌中选择至多2张牌，然后跳过压牌 限1次'],
     ['主动，轮到你压牌时，可以弃置3张大于等于【Q】的牌，将上一手玩家的牌变成【A2345】顺子。限1次'],
   ];
@@ -230,8 +230,8 @@ test('G07 cede discards largest two by game strength, not selected cards; target
   const expected=sortHand(s.hands[0],s.bankLevel).slice(-2).map(c=>c.id);s=activate(s,0,'cede_lead');
   s=action(s,0,{kind:'confirm',targetSeat:2,cardIds:[s.hands[0][0].id]},true);
   assert.ok(expected.every(id=>!s.hands[0].some(c=>c.id===id)));assert.equal(s.currentSeat,2);assert.equal(s.leadSeat,2);
-  assert.equal(s.lastCombo,null);assert.equal(skill(s,0,'cede_lead').usesLeft,null);
-  s.currentSeat=0;assert.ok(skillEligible(s,0,'G07b').ok);
+  assert.equal(s.lastCombo,null);assert.equal(skill(s,0,'cede_lead').usesLeft,0);
+  s.currentSeat=0;assert.equal(skillEligible(s,0,'G07b').ok,false);assert.match(skillEligible(s,0,'G07b').reason,/次数用尽/);
 });
 test('G07 can cede when the current player is the previous winning player',()=>{
   let s=event(base({0:'G07'}),ranks('7'),0);s.hands[0]=ranks('3','8','K','A');

@@ -15,7 +15,7 @@ import {beginPlayTurn} from './skills/turn-limit.js';
 import {
   beginSkillPick, materializeInstances, afterDealSkills, afterPlaySkills,
   afterPassSkills, runAISkills, clearSkillPointsOnSettle, emptySkillsState,
-  allSkillsPicked, autoPickAllPending, resolveSkillAction,
+  allSkillsPicked, autoPickAllPending, resolveSkillAction, recordCardEffect,
 } from './skills/engine.js';
 
 export const PHASE = {
@@ -189,6 +189,8 @@ export function playCards(state, seat, cards) {
   s.passCount = 0;
   s.leadSeat = seat;
   s.history.push({ seat, action: 'play', combo: { ...combo, cards: selected }, label: comboLabel(combo) });
+
+  recordCardEffect(s, {kind: 'play', seat, cards: selected, label: '出牌：' + comboLabel(combo)});
 
   // Skill layer (passives / prompts) — before finish check so spawned cards can save you
   const skillRes = afterPlaySkills(s, seat, combo, selected);
@@ -509,7 +511,7 @@ export function publicState(state, viewerSeat) {
   }
   // Visual effects must not expose another player's hidden hand or private gifts.
   if (s.skills?.effects) s.skills.effects = s.skills.effects.map(effect => {
-    const visible = effect.seat === viewerSeat || (effect.kind === 'transfer' && effect.targetSeat === viewerSeat);
+    const visible = effect.kind === 'play' || effect.seat === viewerSeat || (effect.kind === 'transfer' && effect.targetSeat === viewerSeat);
     return visible ? effect : {...effect, cards: effect.cards.map(() => ({hidden: true}))};
   });
   // Only the prompt owner may see private cost-card choices.

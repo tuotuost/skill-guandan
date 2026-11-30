@@ -8,7 +8,8 @@ import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAct
 import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
-import {renderCard, renderHand} from '../js/ui.js';
+import {renderCard, renderHand, visiblePlayedCards} from '../js/ui.js';
+import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS} from '../js/card-animation-timing.js';
 const card=(rank,suit='S')=>createCard(rank,suit,77);
 const cards=(...ranks)=>ranks.map((r,i)=>card(r,['S','C','D','H'][i%4]));
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -36,8 +37,8 @@ test('G02 third point: played pair of 3 removed immediately; pair of A gained de
   assert.equal(after.hands[0].filter(c=>c.rank==='A').length,2);
   assert.ok(handChanged(before.hands[0],after.hands[0]));
   assert.deepEqual(handDelta(before.hands[0],after.hands[0]).removed,played);
-  assert.equal(after.skills.effects.length,1);assert.equal(after.skills.effects[0].label,'获得对【A】');
-  assert.equal(after.skills.effects[0].cards.length,2);
+  const gains=after.skills.effects.filter(e=>e.kind==='gain');assert.equal(gains.length,1);assert.equal(gains[0].label,'获得对【A】');
+  assert.equal(gains[0].cards.length,2);
 });
 for(const mode of ['none','auto','manual'])for(const online of [false,true])test('same-length hand replacement syncs '+mode+' '+(online?'online':'local'),()=>{
   let {before,after,played}=thirdLayer();if(online){before=publicState(before,0);after=publicState(after,0);}
@@ -54,8 +55,8 @@ test('G02 fifth point gains only one wild; third-point event and pair do not rep
   for(const played of [cards('4','5','6','7','8'),cards('Q','Q','Q','Q'),cards('J','J','J','7','7')]) {
     const combo=analyzeCombo(played,s.bankLevel);s=afterPlaySkills(s,1,combo,played).state;
   }
-  assert.equal(s.skills.points[0],5);assert.equal(s.skills.effects.length,2);
-  assert.ok(s.skills.effects[1].cards.every(c=>isWild(c,s.bankLevel)));
+  assert.equal(s.skills.points[0],5);assert.equal(s.skills.effects.filter(e=>e.kind==='gain').length,2);
+  assert.ok(s.skills.effects.filter(e=>e.kind==='gain')[1].cards.every(c=>isWild(c,s.bankLevel)));
   assert.deepEqual(s.hands[0].filter(c=>c.rank==='A').map(c=>c.id),pairIds);
 });
 test('hand sync preserves valid selection and resets manual layout on a new deal',()=>{
@@ -171,7 +172,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const descendants=n=>[n,...n.children.flatMap(descendants)];
 test('actual hand DOM: old pair disappears, pending pair appears only after demonstration, then highlights',()=>withDoc({},async doc=>{
   const {before,after,played}=thirdLayer(),ui={arrangeMode:'none',selected:new Set()},container=doc.createElement('div');
-  syncHandView(before,after,ui);const pair=after.skills.effects[0].cards;
+  syncHandView(before,after,ui);const pair=after.skills.effects.find(e=>e.kind==='gain').cards;
   ui.pendingGainIds=new Set(pair.map(c=>c.id));renderHand(container,after,ui);
   let displayed=descendants(container).filter(n=>n.dataset.id).map(n=>n.dataset.id);
   assert.ok(played.every(c=>!displayed.includes(c.id)));assert.ok(pair.every(c=>!displayed.includes(c.id)));
@@ -183,16 +184,19 @@ test('animation displays pair A together then releases pending cards; repeated b
   const {before,after}=thirdLayer(),ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false});
   renderer.ingest(before,after,ui);const playing=renderer.play(ui);
   assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,2);
+  assert.ok(descendants(doc.body).some(n=>n.textContent.includes('出牌：')));
+  renderer.ingest(after,copy(after),ui);assert.equal(renderer.getPending(),2);
+  doc.animations.slice().forEach(a=>a.finish());await playing;await tick();
   assert.ok(descendants(doc.body).some(n=>n.textContent.includes('获得对【A】')));
-  renderer.ingest(after,copy(after),ui);assert.equal(renderer.getPending(),1);
-  for(const a of doc.animations)a.finish();await playing;
+  assert.equal(doc.animations.length,4);doc.animations.slice(2).forEach(a=>a.finish());await tick();
   assert.equal(ui.pendingGainIds.size,0);assert.equal(renderer.getPending(),0);assert.equal(ui.recentGainIds.size,2);assert.equal(doc.body.children.length,0);
 }));
 test('multiple reward animations play serially; reduced motion uses short fade',()=>withDoc({autoFinish:false},async doc=>{
   const before=base(),after=copy(before);recordCardEffect(after,{kind:'gain',seat:0,cards:cards('A','A'),label:'获得对【A】'});
   recordCardEffect(after,{kind:'gain',seat:0,cards:[card('2','H')],label:'获得【逢人配】'});
+  after.hands[0].push(...after.skills.effects.flatMap(e=>e.cards));
   const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:true});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
-  assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,3);assert.equal(doc.animations[0].options.duration,180);
+  assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,3);assert.equal(doc.animations[0].options.duration,900);
   doc.animations.slice().forEach(a=>a.finish());await playing;await tick();
   assert.equal(doc.animations.length,3);assert.equal(ui.pendingGainIds.size,1);
   doc.animations[2].finish();await tick();assert.equal(renderer.getPending(),0);assert.equal(ui.pendingGainIds.size,0);
@@ -213,4 +217,48 @@ test('hint finishes with a four-joker bomb rather than splitting it into pairs',
 test('ordinary hint compares level cards by game strength, not printed rank',()=>{
   const hand=cards('2','5','K'),prev=analyzeCombo(cards('4'),'2');
   assert.equal(nextLegalHint(hand,prev,'2').combo.rank,'5');
+});
+test('card motion is exactly five times the previous duration and stagger',()=>{
+  assert.equal(CARD_ANIMATION_MULTIPLIER,5);assert.equal(CARD_EFFECT_DURATION_MS,6750);assert.equal(CARD_EFFECT_STAGGER_MS,350);
+});
+for(const kind of ['gain','transfer','discard','play'])test(kind+' renders with the shared 5x motion duration',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),after=copy(before),effectCards=cards('9','9');
+  if(kind==='gain')after.hands[0].push(...effectCards);
+  if(kind==='transfer')after.hands[1].push(...effectCards);
+  if(kind==='play')after.played[0]=effectCards;
+  recordCardEffect(after,{kind,seat:0,targetSeat:1,cards:effectCards,label:'慢动画'});
+  const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(doc.animations.length,2);assert.equal(doc.animations[0].options.duration,6750);assert.equal(doc.animations[1].options.delay,350);
+  doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
+}));
+test('slow ordinary play lands on table only after motion, without changing authoritative cards or clock',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),result=playCards(before,0,[before.hands[0][0]]);assert.equal(result.error,null);const after=result.state,original=copy(after);
+  const ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(visiblePlayedCards(after,0,ui).length,0);assert.equal(after.played[0].length,1);assert.deepEqual(after,original);
+  doc.animations.forEach(a=>a.finish());await playing;assert.equal(visiblePlayedCards(after,0,ui).length,1);assert.deepEqual(after,original);
+}));
+test('different seats use independent motion lanes, avoiding a global slow-animation backlog',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),after=copy(before),gain=cards('A','A'),out=cards('8');after.hands[0].push(...gain);after.played[1]=out;
+  recordCardEffect(after,{kind:'gain',seat:0,cards:gain,label:'获得对A'});recordCardEffect(after,{kind:'play',seat:1,cards:out,label:'出牌'});
+  const ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(doc.animations.length,3);assert.equal(renderer.getPending(),2);doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
+}));
+test('playing a pending incoming card cancels its stale gain flight instead of resurrecting it',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),after=copy(before),gain=cards('A','A');after.hands[0].push(...gain);recordCardEffect(after,{kind:'gain',seat:0,cards:gain,label:'获得对A'});
+  const ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);const first=renderer.play(ui);assert.equal(ui.pendingGainIds.size,2);
+  const next=copy(after);next.hands[0]=next.hands[0].filter(c=>!gain.some(g=>g.id===c.id));next.played[0]=gain;
+  recordCardEffect(next,{kind:'play',seat:0,cards:gain,label:'出对A'});renderer.ingest(after,next,ui);const second=renderer.play(ui);
+  assert.equal(ui.pendingGainIds.size,0);doc.animations.slice(2).forEach(a=>a.finish());await Promise.all([first,second]);assert.equal(renderer.getPending(),0);assert.equal(ui.recentGainIds?.size || 0,0);
+}));
+test('new play from the same seat supersedes its older flight without accumulating delayed plays',()=>withDoc({autoFinish:false},async doc=>{
+  let before=base();const ui={},renderer=createCardEffectsRenderer({doc,renderCard}),runs=[];
+  for(let i=0;i<5;i++) {
+    const after=copy(before),played=cards('9');after.played[1]=played;recordCardEffect(after,{kind:'play',seat:1,cards:played,label:'出牌'});
+    renderer.ingest(before,after,ui);runs.push(renderer.play(ui));assert.equal(renderer.getPending(),1);before=after;
+  }
+  doc.animations.at(-1).finish();await Promise.all(runs);assert.equal(renderer.getPending(),0);assert.equal(ui.pendingPlayIds.size,0);
+}));
+test('ordinary play effect faces remain public while skill-gained private faces remain hidden',()=>{
+  const before=base(),after=playCards(before,0,[before.hands[0][0]]).state;
+  for(const viewer of [0,1,2,3])assert.ok(publicState(after,viewer).skills.effects.find(e=>e.kind==='play').cards[0].id);
 });

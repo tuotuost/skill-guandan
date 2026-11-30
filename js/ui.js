@@ -212,6 +212,10 @@ function displayLevel(r) {
   return r === '10' ? '10' : r;
 }
 
+export function visiblePlayedCards(state, seat, ui) {
+  return (state.played[seat] || []).filter(c => !ui.pendingPlayIds?.has(c.id));
+}
+
 function renderSeat(el, state, seat, pos, ui) {
   const p = state.seats[seat];
   const myTeam = teamOf(state.localSeat);
@@ -227,7 +231,7 @@ function renderSeat(el, state, seat, pos, ui) {
 
   const played = el.querySelector('.played-area');
   played.innerHTML = '';
-  const cards = state.played[seat] || [];
+  const cards = visiblePlayedCards(state, seat, ui);
   if (state.phase === PHASE.PLAY && state.currentSeat !== seat && cards.length === 0) {
     const last = [...state.history].reverse().find((h) => h.seat === seat);
     if (last?.action === 'pass' && state.lastCombo) {

@@ -26,7 +26,7 @@ export const SKILL_GROUPS = [
   ] },
   { id: 'G07', name: '技能组7', skills: [
     skill('G07a', '被动，开局时，你可以选择将最多两张手牌交给其他任意一名玩家 限1次', 'passive', 1, 'opening_gift', '赠', '55'),
-    skill('G07b', '主动，若你拥有牌权，可以弃掉自己最大的2张牌，将牌权选择交给另一名玩家', 'active', null, 'cede_lead', '让', '210'),
+    skill('G07b', '主动，若你拥有牌权，可以弃掉自己最大的2张牌，将牌权选择交给另一名玩家，限1次', 'active', 1, 'cede_lead', '让', '210'),
   ] },
   { id: 'G08', name: '技能组8', skills: [
     skill('G08a', '主动，轮到你压牌时，你可以从上一个玩家打出的牌中选择至多2张牌，然后跳过压牌 限1次', 'active', 1, 'seize_pass', '取', '280'),

@@ -72,7 +72,7 @@ test('real play/pass cycle renews the slot, while skill gain/refresh cannot rene
 test('AI repeated skill ticks gain one card only; normal AI turn still proceeds after the skill',()=>{
   let s=base();const n=s.hands[0].length;s=runAISkills(s);s=runAISkills(s);s=runAISkills(s);
   assert.equal(s.hands[0].length,n+1);assert.equal(active(s).usesLeft,2);
-  const next=runAITurn(s);assert.equal(next.history.length,1);assert.equal(next.skills.effects.length,1);
+  const next=runAITurn(s);assert.equal(next.history.length,1);assert.equal(next.skills.effects.filter(e=>e.kind==='gain').length,1);
 });
 test('passive bomb discard does not consume the active-turn budget',()=>{
   const s=base('G03'),played=cards('8','8','8','8');
@@ -137,3 +137,12 @@ test('small-screen-safe overview button is present and bound independently of sk
   assert.ok(html.includes('id="btn-view-skills"'));assert.ok(main.includes("$('#btn-view-skills')?.addEventListener('click', () => showAllSkillGroups(state))"));
   assert.ok(main.includes("if (seat !== state.localSeat || icon.dataset.inspectOnly === '1')"));
 });
+test('G07 cede-lead is once per hand, and does not recover when a later turn begins',()=>{
+  let s=fixture('G07');assert.equal(active(s).usesLeft,1);assert.equal(active(s).maxUses,1);
+  s=activate(s);s=applySkillAction(s,0,{kind:'confirm',targetSeat:1}).state;assert.equal(active(s).usesLeft,0);
+  beginPlayTurn(s,0);assert.match(resolveSkillAction(s,0,{kind:'activate',skillId:'G07b'}).error,/次数用尽/);
+  s=startMatch(s);s.skills.chosen=['G07','G01','G02','G03'];s=finishSkillPickAndDeal(s);assert.equal(active(s).usesLeft,1);
+});
+test('G07 once-per-hand original description and remaining counter agree',()=>withDocument(nodes=>{
+  const s=fixture('G07');showSkillDesc(s,0,'G07b');assert.ok(nodes.get('#skill-desc-body').textContent.endsWith('限1次'));assert.ok(nodes.get('#skill-desc-meta').textContent.includes('主动 · 剩余 1/1'));
+}));

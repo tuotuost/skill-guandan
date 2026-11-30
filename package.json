@@ -14,6 +14,7 @@
     "test:reward:lan": "node scripts/reward-lan-smoke.mjs",
     "test:turn-limit": "node --test scripts/turn-limit-smoke.mjs",
     "test:turn-limit:lan": "node scripts/turn-limit-lan-smoke.mjs",
+    "test:g07:lan": "node scripts/g07-once-lan-smoke.mjs",
     "test:lan": "node scripts/lan-smoke.mjs",
     "test:timing": "node --test scripts/timing-smoke.mjs",
     "test:timing:lan": "node scripts/timing-lan-smoke.mjs"
