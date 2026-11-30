@@ -16,7 +16,7 @@ import {
 } from '../js/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.resolve(path.join(__dirname, '..'));
 const PORT = Number(process.env.PORT || 3080);
 
 const MIME = {
@@ -120,10 +120,15 @@ function pumpAI(room) {
 }
 
 const server = http.createServer((req, res) => {
-  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  } catch {
+    res.writeHead(400); res.end('Bad Request'); return;
+  }
   if (urlPath === '/') urlPath = '/index.html';
-  const filePath = path.join(ROOT, urlPath);
-  if (!filePath.startsWith(ROOT)) {
+  const filePath = path.resolve(ROOT, path.normalize(urlPath).replace(/^[/\\]+/, ''));
+  if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
     res.writeHead(403); res.end('Forbidden'); return;
   }
   fs.readFile(filePath, (err, data) => {
