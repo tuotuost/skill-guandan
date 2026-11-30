@@ -650,6 +650,330 @@ html, body {
 }
 .status-dot.off { background: #f44336; }
 
+/* ========== SKILL PICK ========== */
+.skill-pick-screen {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 30%, #3a2a18 0%, #1a120c 55%, #0b0a08 100%);
+  padding: 20px;
+}
+.skill-pick-panel {
+  width: min(920px, 100%);
+  background: linear-gradient(180deg, rgba(30, 40, 55, 0.92), rgba(16, 22, 32, 0.95));
+  border: 1px solid rgba(232, 197, 107, 0.45);
+  border-radius: 16px;
+  padding: 28px 24px 24px;
+  text-align: center;
+  box-shadow: 0 18px 48px rgba(0,0,0,0.45);
+}
+.skill-pick-panel h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  color: var(--gold);
+  font-size: 1.7rem;
+}
+.skill-pick-sub { opacity: 0.75; margin: 8px 0 0; font-size: 0.9rem; }
+.skill-pick-timer {
+  width: 56px; height: 56px;
+  margin: 16px auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffe082, #f0a020 70%, #c47a00);
+  border: 2px solid #fff3c4;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 1.35rem;
+  color: #3a2200;
+}
+.skill-offer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  margin-top: 8px;
+}
+.skill-offer-card {
+  width: 220px;
+  text-align: left;
+  background: linear-gradient(165deg, #2a3548, #1a2230);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 14px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+.skill-offer-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+}
+.skill-offer-card.selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(232, 197, 107, 0.35);
+}
+.skill-offer-card .gname {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.skill-offer-card .sk-line {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  opacity: 0.88;
+  margin-bottom: 6px;
+}
+.skill-offer-card .sk-line strong { color: #9fd89f; }
+.skill-pick-status {
+  margin-top: 16px;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+/* ========== SKILL ICONS / BANNER / PANELS ========== */
+.points-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: #ffe082;
+}
+.points-row .wheat {
+  display: inline-grid;
+  place-items: center;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #d4a017, #8a5a00);
+  color: #fff8e1;
+  font-size: 0.55rem;
+  font-weight: 700;
+}
+.points-row .pts { font-weight: 700; }
+
+.bottom-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+.bottom-row .hand-area { flex: 1; min-width: 0; }
+
+.my-skills, .seat-skills {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.seat-skills { justify-content: center; max-width: 120px; }
+.my-skills {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  min-width: 64px;
+}
+
+.skill-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid #c9a227;
+  background: radial-gradient(circle at 35% 30%, #5a4630, #2a1c12 70%);
+  color: #ffe082;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  position: relative;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  flex-shrink: 0;
+}
+.skill-icon .badge {
+  position: absolute;
+  top: -4px; right: -4px;
+  min-width: 18px; height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #3a2a18;
+  border: 1px solid #e8c56b;
+  color: #ffe082;
+  font-size: 0.65rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-ui);
+}
+.skill-icon .lab {
+  position: absolute;
+  bottom: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  white-space: nowrap;
+  color: #ddd;
+  text-shadow: 0 1px 2px #000;
+}
+.skill-icon.disabled {
+  filter: grayscale(1) brightness(0.65);
+  opacity: 0.55;
+  cursor: default;
+}
+.skill-icon.ready {
+  box-shadow: 0 0 0 2px rgba(255, 208, 80, 0.45), 0 2px 8px rgba(0,0,0,0.35);
+}
+.seat-skills .skill-icon {
+  width: 36px; height: 36px; font-size: 0.8rem;
+}
+.seat-skills .skill-icon .lab { display: none; }
+.seat-skills .skill-icon .badge {
+  min-width: 14px; height: 14px; font-size: 0.55rem;
+}
+
+.skill-banner {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  max-width: min(640px, 92vw);
+  padding: 8px 28px;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, rgba(0,0,0,0.72) 12%, rgba(0,0,0,0.72) 88%, transparent);
+  color: #fff;
+  font-size: 0.92rem;
+  pointer-events: none;
+  animation: bannerIn 0.25s ease-out;
+}
+.skill-banner .sk {
+  color: #7dcea0;
+  font-weight: 700;
+}
+@keyframes bannerIn {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.skill-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.45);
+}
+.skill-modal-card {
+  background: linear-gradient(180deg, #243044, #151c28);
+  border: 1px solid rgba(232, 197, 107, 0.4);
+  border-radius: 14px;
+  padding: 20px 22px;
+  min-width: 280px;
+  max-width: 90vw;
+  text-align: center;
+}
+.skill-modal-title {
+  font-family: var(--font-display);
+  color: var(--gold);
+  font-size: 1.2rem;
+  margin-bottom: 10px;
+}
+.skill-modal-body {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  opacity: 0.92;
+  margin-bottom: 8px;
+}
+.skill-modal-meta {
+  font-size: 0.8rem;
+  color: #9fd89f;
+  margin-bottom: 14px;
+}
+
+.skill-confirm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.4);
+  pointer-events: auto;
+}
+.skill-confirm-box {
+  background: linear-gradient(180deg, rgba(20, 36, 58, 0.95), rgba(12, 22, 38, 0.96));
+  border: 1px solid rgba(180, 200, 230, 0.35);
+  border-radius: 12px;
+  padding: 16px 20px 18px;
+  min-width: min(520px, 94vw);
+  max-width: 94vw;
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+}
+.skill-confirm-title {
+  color: #b8f0c8;
+  font-size: 0.95rem;
+  margin-bottom: 12px;
+  text-shadow: 0 1px 2px #000;
+}
+.skill-confirm-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 14px;
+  min-height: 20px;
+}
+.skill-confirm-body .opt-chip {
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.2);
+  cursor: pointer;
+  color: #fff;
+  font-size: 0.9rem;
+}
+.skill-confirm-body .opt-chip.selected,
+.skill-confirm-body .card.selected {
+  outline: 2px solid var(--orange);
+  background: rgba(240, 160, 32, 0.2);
+}
+.skill-confirm-body .seat-chip {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.1);
+  cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.2);
+}
+.skill-confirm-body .seat-chip.selected {
+  border-color: var(--gold);
+  background: rgba(232, 197, 107, 0.2);
+}
+.skill-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.skill-confirm-timer {
+  width: 42px; height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffe082, #f0a020 70%, #c47a00);
+  border: 2px solid #fff3c4;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #3a2200;
+}
+
+.table-screen { position: relative; }
+
 @media (max-width: 700px) {
   :root {
     --card-w: 42px;
@@ -662,4 +986,8 @@ html, body {
   .seat-left, .seat-right { display: none; }
   .lobby-side { width: 48px; }
   .turn-timer { width: 38px; height: 38px; font-size: 1rem; }
+  .my-skills { min-width: 48px; }
+  .skill-icon { width: 44px; height: 44px; }
+  .bottom-row { gap: 6px; }
+  .skill-offer-card { width: 100%; max-width: 280px; }
 }

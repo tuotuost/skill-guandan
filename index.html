@@ -22,9 +22,9 @@
       </header>
       <div class="lobby-body">
         <aside class="lobby-side">
-          <button class="lobby-tab active">经典</button>
-          <button class="lobby-tab" disabled title="Demo 仅经典">复式</button>
-          <button class="lobby-tab" disabled title="Demo 仅经典">转蛋</button>
+          <button class="lobby-tab active">技能</button>
+          <button class="lobby-tab" disabled title="Demo 技能掼蛋">经典</button>
+          <button class="lobby-tab" disabled title="Demo 技能掼蛋">复式</button>
         </aside>
         <div class="lobby-main">
           <div class="lobby-toolbar">
@@ -51,6 +51,17 @@
       </div>
     </section>
 
+    <!-- SKILL PICK -->
+    <section id="screen-skill-pick" class="screen skill-pick-screen hidden">
+      <div class="skill-pick-panel">
+        <h2>选择技能组</h2>
+        <p class="skill-pick-sub">从 3 组中选 1 组 · 四人都选完后发牌</p>
+        <div class="skill-pick-timer" id="skill-pick-timer">15</div>
+        <div class="skill-offer-row" id="skill-offer-row"></div>
+        <div class="skill-pick-status" id="skill-pick-status"></div>
+      </div>
+    </section>
+
     <!-- TABLE -->
     <section id="screen-table" class="screen table-screen hidden">
       <div class="table-topbar">
@@ -70,6 +81,8 @@
         <div style="opacity:0.7;font-size:0.8rem">技能掼蛋 Demo</div>
       </div>
 
+      <div id="skill-banner" class="skill-banner hidden" aria-live="polite"></div>
+
       <div class="felt" id="felt">
         <div class="seat seat-top" data-pos="top">
           <div class="player-badge">
@@ -77,8 +90,10 @@
             <div class="meta">
               <div><span class="tag">队友</span> <span class="name">-</span></div>
               <div class="count">0张</div>
+              <div class="points-row"><span class="wheat" title="印点">麦</span><span class="pts">0</span></div>
             </div>
           </div>
+          <div class="seat-skills" data-skills-for="top"></div>
           <div class="played-area"></div>
         </div>
         <div class="seat seat-left" data-pos="left">
@@ -87,8 +102,10 @@
             <div class="meta">
               <div><span class="tag">对手</span> <span class="name">-</span></div>
               <div class="count">0张</div>
+              <div class="points-row"><span class="wheat" title="印点">麦</span><span class="pts">0</span></div>
             </div>
           </div>
+          <div class="seat-skills" data-skills-for="left"></div>
           <div class="played-area"></div>
         </div>
         <div class="seat seat-right" data-pos="right">
@@ -97,8 +114,10 @@
             <div class="meta">
               <div><span class="tag">对手</span> <span class="name">-</span></div>
               <div class="count">0张</div>
+              <div class="points-row"><span class="wheat" title="印点">麦</span><span class="pts">0</span></div>
             </div>
           </div>
+          <div class="seat-skills" data-skills-for="right"></div>
           <div class="played-area"></div>
         </div>
 
@@ -109,28 +128,55 @@
 
         <div class="seat seat-bottom" data-pos="bottom">
           <div class="played-area"></div>
-          <div class="player-badge" style="align-self:flex-start;margin-left:8px">
-            <div class="av">我</div>
-            <div class="meta">
-              <div><span class="tag">自己</span> <span class="name">玩家</span></div>
-              <div class="count">0张</div>
-            </div>
-          </div>
-          <div class="hand-area">
-            <div class="action-bar">
-              <button class="btn btn-ghost btn-lg" id="btn-pass">不出</button>
-              <button class="btn btn-blue btn-lg" id="btn-hint">提示</button>
-              <div class="turn-timer hidden" id="turn-timer" aria-live="polite">
-                <span class="turn-timer-num" id="turn-timer-num">15</span>
+          <div class="bottom-row">
+            <div class="player-badge" style="align-self:flex-end">
+              <div class="av">我</div>
+              <div class="meta">
+                <div><span class="tag">自己</span> <span class="name">玩家</span></div>
+                <div class="count">0张</div>
+                <div class="points-row"><span class="wheat" title="印点">麦</span><span class="pts">0</span></div>
               </div>
-              <button class="btn btn-primary btn-lg" id="btn-play">出牌</button>
             </div>
-            <div class="hand-groups" id="hand-groups"></div>
-            <div class="tool-bar">
-              <button class="btn btn-purple" id="btn-reset-sel">恢复</button>
-              <button class="btn btn-blue" id="btn-arrange">一键理</button>
-              <button class="btn btn-green" id="btn-manual-arrange">自主理</button>
+            <div class="hand-area">
+              <div class="action-bar">
+                <button class="btn btn-ghost btn-lg" id="btn-pass">不出</button>
+                <button class="btn btn-blue btn-lg" id="btn-hint">提示</button>
+                <div class="turn-timer hidden" id="turn-timer" aria-live="polite">
+                  <span class="turn-timer-num" id="turn-timer-num">15</span>
+                </div>
+                <button class="btn btn-primary btn-lg" id="btn-play">出牌</button>
+              </div>
+              <div class="hand-groups" id="hand-groups"></div>
+              <div class="tool-bar">
+                <button class="btn btn-purple" id="btn-reset-sel">恢复</button>
+                <button class="btn btn-blue" id="btn-arrange">一键理</button>
+                <button class="btn btn-green" id="btn-manual-arrange">自主理</button>
+              </div>
             </div>
+            <div class="my-skills" id="my-skills"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skill description panel -->
+      <div id="skill-desc-panel" class="skill-modal hidden">
+        <div class="skill-modal-card">
+          <div class="skill-modal-title" id="skill-desc-title"></div>
+          <div class="skill-modal-body" id="skill-desc-body"></div>
+          <div class="skill-modal-meta" id="skill-desc-meta"></div>
+          <button class="btn btn-ghost" id="btn-skill-desc-close">关闭</button>
+        </div>
+      </div>
+
+      <!-- Skill confirm / select panel -->
+      <div id="skill-confirm-panel" class="skill-confirm-overlay hidden">
+        <div class="skill-confirm-box">
+          <div class="skill-confirm-title" id="skill-confirm-title"></div>
+          <div class="skill-confirm-body" id="skill-confirm-body"></div>
+          <div class="skill-confirm-actions">
+            <button class="btn btn-ghost btn-lg" id="btn-skill-cancel">取消</button>
+            <div class="skill-confirm-timer" id="skill-confirm-timer">12</div>
+            <button class="btn btn-primary btn-lg" id="btn-skill-ok">确定</button>
           </div>
         </div>
       </div>

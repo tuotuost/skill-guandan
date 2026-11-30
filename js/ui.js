@@ -7,6 +7,8 @@ import {
   isLegalTributeCard, isLegalReturnTributeCard,
 } from './cards.js';
 import { levelView, seatName, teamOf, PHASE } from './game.js';
+import { getGroup } from './skills/catalog.js';
+import { skillEligible } from './skills/engine.js';
 
 export function $(sel, root = document) { return root.querySelector(sel); }
 export function $all(sel, root = document) { return [...root.querySelectorAll(sel)]; }
@@ -66,7 +68,7 @@ export function renderLobby(rooms, { connected }) {
     card.className = 'room-card';
     card.innerHTML = `
       <div class="room-card-head">
-        <span>房间 · 经典 · 过${r.goal || 'A'}</span>
+        <span>房间 · 技能 · 过${r.goal || 'A'}</span>
         <span>${r.count}/4</span>
       </div>
       <div class="room-card-body">
@@ -105,6 +107,38 @@ export function renderRoomWait(state) {
   $('#btn-add-ai').disabled = filled >= 4;
 }
 
+export function renderSkillPick(state, ui) {
+  showScreen('skill-pick');
+  const row = $('#skill-offer-row');
+  row.innerHTML = '';
+  const seat = state.localSeat;
+  const offered = state.skills?.offered?.[seat] || [];
+  const chosen = state.skills?.chosen?.[seat];
+  for (const gid of offered) {
+    const group = getGroup(gid);
+    if (!group) continue;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'skill-offer-card' + (chosen === gid ? ' selected' : '');
+    card.dataset.groupId = gid;
+    card.disabled = !!chosen;
+    let lines = group.skills.map((sk) =>
+      `<div class="sk-line"><strong>【${escapeHtml(sk.name)}】</strong>${escapeHtml(sk.text)}</div>`).join('');
+    card.innerHTML = `<div class="gname">${escapeHtml(group.name)}</div>${lines}`;
+    row.appendChild(card);
+  }
+  const left = ui.skillPickSecondsLeft;
+  const timer = $('#skill-pick-timer');
+  if (timer && left != null) timer.textContent = String(left);
+  const status = $('#skill-pick-status');
+  if (status) {
+    const done = (state.skills?.chosen || []).filter(Boolean).length;
+    status.textContent = chosen
+      ? `已选择，等待其他人…（${done}/4）`
+      : `请点击一组技能（${done}/4 已选）`;
+  }
+}
+
 export function renderTable(state, ui) {
   showScreen('table');
   const lv = levelView(state);
@@ -119,25 +153,30 @@ export function renderTable(state, ui) {
     renderSeat(el, state, absSeat, pos, ui);
   });
 
+  renderMySkills(state, ui);
+  renderSkillBanner(state, ui);
+  renderSkillConfirm(state, ui);
+
   $('#center-msg').textContent = state.message || '';
 
   const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
-  const canPass = isMine && !!state.lastCombo;
-  $('#btn-play').disabled = !isMine;
+  const blocked = !!state.skills?.prompt;
+  const canPass = isMine && !!state.lastCombo && !blocked;
+  $('#btn-play').disabled = !isMine || blocked;
   $('#btn-pass').disabled = !canPass;
-  $('#btn-hint').disabled = !isMine;
+  $('#btn-hint').disabled = !isMine || blocked;
   $('#btn-play').classList.toggle('hidden', !isMine && state.phase === PHASE.PLAY);
   $('#btn-pass').classList.toggle('hidden', !isMine);
   $('#btn-hint').classList.toggle('hidden', !isMine);
 
   const timer = $('#turn-timer');
   if (timer) {
-    if (isMine && ui.turnSecondsLeft != null) {
+    if (isMine && ui.turnSecondsLeft != null && !blocked) {
       timer.classList.remove('hidden');
       const num = $('#turn-timer-num');
       if (num) num.textContent = String(ui.turnSecondsLeft);
       timer.classList.toggle('urgent', ui.turnSecondsLeft <= 5);
-    } else if (!isMine) {
+    } else if (!isMine || blocked) {
       timer.classList.add('hidden');
     }
   }
@@ -182,6 +221,8 @@ function renderSeat(el, state, seat, pos, ui) {
   badge.querySelector('.name').textContent = p?.name || '空';
   badge.querySelector('.tag').textContent = seat === state.localSeat ? '自己' : isOpp ? '对手' : '队友';
   badge.querySelector('.count').textContent = `${state.hands[seat]?.length ?? 0}张`;
+  const ptsEl = badge.querySelector('.pts');
+  if (ptsEl) ptsEl.textContent = String(state.skills?.points?.[seat] ?? 0);
 
   const played = el.querySelector('.played-area');
   played.innerHTML = '';
@@ -199,8 +240,163 @@ function renderSeat(el, state, seat, pos, ui) {
     played.appendChild(renderCard(c, { tiny: true, levelRank: state.bankLevel }));
   }
 
+  // Opponent/teammate skill icons (compact)
+  const skillsHost = el.querySelector('.seat-skills');
+  if (skillsHost && pos !== 'bottom') {
+    renderSkillIcons(skillsHost, state, seat, ui, { compact: true });
+  }
+
   if (pos === 'bottom') {
     renderHand(el.querySelector('.hand-groups'), state, ui);
+  }
+}
+
+function renderMySkills(state, ui) {
+  const host = $('#my-skills');
+  if (!host) return;
+  renderSkillIcons(host, state, state.localSeat, ui, { compact: false });
+}
+
+function renderSkillIcons(host, state, seat, ui, { compact }) {
+  host.innerHTML = '';
+  const inst = state.skills?.instances?.[seat];
+  if (!inst?.skills?.length) return;
+  for (const sk of inst.skills) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'skill-icon';
+    const dead = sk.usesLeft != null && sk.usesLeft <= 0;
+    if (dead) btn.classList.add('disabled');
+    btn.style.setProperty('--hue', sk.hue || '40');
+    if (sk.hue) {
+      btn.style.background = `radial-gradient(circle at 35% 30%, hsl(${sk.hue} 35% 42%), hsl(${sk.hue} 40% 18%) 70%)`;
+    }
+    const usesText = sk.usesLeft == null ? '∞' : String(sk.usesLeft);
+    btn.innerHTML = `${escapeHtml(sk.icon || sk.name[0] || '?')}<span class="badge">${usesText}</span>${compact ? '' : `<span class="lab">${escapeHtml(sk.name)}</span>`}`;
+    btn.dataset.skillId = sk.id;
+    btn.dataset.seat = String(seat);
+    btn.title = sk.name;
+
+    if (!dead && seat === state.localSeat && sk.type === 'active') {
+      const elig = skillEligible(state, seat, sk.id);
+      if (elig.ok) btn.classList.add('ready');
+    }
+    host.appendChild(btn);
+  }
+}
+
+function renderSkillBanner(state, ui) {
+  const el = $('#skill-banner');
+  if (!el) return;
+  const banners = state.skills?.banners || [];
+  const last = banners[banners.length - 1];
+  if (!last || (ui.lastBannerId === last.id && Date.now() - (last.at || 0) > 4000)) {
+    // keep showing recent briefly
+  }
+  if (!last) {
+    el.classList.add('hidden');
+    return;
+  }
+  if (ui.lastBannerId !== last.id) {
+    ui.lastBannerId = last.id;
+    ui.bannerShownAt = Date.now();
+  }
+  if (Date.now() - (ui.bannerShownAt || 0) > 3500) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.remove('hidden');
+  // Highlight 【skill】
+  el.innerHTML = escapeHtml(last.text).replace(
+    /【([^】]+)】/g,
+    '<span class="sk">【$1】</span>',
+  );
+}
+
+export function showSkillDesc(state, seat, skillId) {
+  const inst = state.skills?.instances?.[seat];
+  const sk = inst?.skills?.find((x) => x.id === skillId);
+  if (!sk) return;
+  const panel = $('#skill-desc-panel');
+  $('#skill-desc-title').textContent = `${sk.name} · ${inst.groupName || ''}`;
+  $('#skill-desc-body').textContent = sk.text;
+  const uses = sk.usesLeft == null ? '不限' : `${sk.usesLeft}/${sk.maxUses ?? sk.usesLeft}`;
+  $('#skill-desc-meta').textContent = `${sk.type === 'active' ? '主动' : '被动'} · 剩余 ${uses} · ${seatName(state, seat)}`;
+  panel.classList.remove('hidden');
+}
+
+export function hideSkillDesc() {
+  $('#skill-desc-panel')?.classList.add('hidden');
+}
+
+function renderSkillConfirm(state, ui) {
+  const panel = $('#skill-confirm-panel');
+  const prompt = state.skills?.prompt;
+  if (!prompt || prompt.seat !== state.localSeat) {
+    panel?.classList.add('hidden');
+    return;
+  }
+  panel.classList.remove('hidden');
+  $('#skill-confirm-title').textContent = prompt.title || `【${prompt.skillName || '技能'}】`;
+  const body = $('#skill-confirm-body');
+  body.innerHTML = '';
+
+  const draft = ui.skillDraft || {};
+
+  if (prompt.kind === 'stamp_buy') {
+    for (const opt of prompt.options || []) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'opt-chip' + (draft.option === opt.id ? ' selected' : '');
+      chip.textContent = `${opt.label}（${opt.cost}点）`;
+      chip.dataset.option = opt.id;
+      body.appendChild(chip);
+    }
+  } else if (prompt.kind === 'steal_from_straight' || prompt.kind === 'seize_pass') {
+    const cards = prompt.cards || [];
+    const selected = new Set(draft.cardIds || (draft.cardId ? [draft.cardId] : []));
+    for (const c of cards) {
+      const el = renderCard(c, {
+        selectable: true,
+        selected: selected.has(c.id),
+        levelRank: state.bankLevel,
+      });
+      el.dataset.promptCard = c.id;
+      body.appendChild(el);
+    }
+  } else if (prompt.kind === 'bomb_discard' || prompt.kind === 'force_a2345' || prompt.kind === 'opening_gift' || prompt.kind === 'cede_lead') {
+    const hand = state.hands[state.localSeat] || [];
+    const selected = new Set(draft.cardIds || (draft.cardId ? [draft.cardId] : []));
+    for (const c of hand) {
+      const el = renderCard(c, {
+        selectable: true,
+        selected: selected.has(c.id),
+        levelRank: state.bankLevel,
+        tiny: true,
+      });
+      el.dataset.promptCard = c.id;
+      body.appendChild(el);
+    }
+    if (prompt.kind === 'opening_gift' || prompt.kind === 'cede_lead') {
+      const row = document.createElement('div');
+      row.style.cssText = 'width:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px';
+      for (let i = 0; i < 4; i++) {
+        if (i === state.localSeat) continue;
+        if (state.finished?.[i]) continue;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'seat-chip' + (draft.targetSeat === i ? ' selected' : '');
+        chip.textContent = seatName(state, i);
+        chip.dataset.targetSeat = String(i);
+        row.appendChild(chip);
+      }
+      body.appendChild(row);
+    }
+  }
+
+  const t = $('#skill-confirm-timer');
+  if (t && ui.skillPromptSecondsLeft != null) {
+    t.textContent = String(ui.skillPromptSecondsLeft);
   }
 }
 

@@ -12,8 +12,10 @@ import { WebSocketServer } from 'ws';
 import {
   createInitialState, addPlayer, addAI, fillAI, startHand, playCards, pass,
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
-  publicState, PHASE, cloneState,
+  publicState, PHASE, cloneState, startMatch, finishSkillPickAndDeal,
+  resumeAfterSkillPrompt, allSkillsPicked,
 } from '../js/game.js';
+import { pickSkillGroup, resolveSkillAction } from '../js/skills/engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.join(__dirname, '..'));
@@ -94,6 +96,61 @@ function pumpAI(room) {
   const tick = () => {
     let s = room.state;
     if (s.phase === PHASE.SETTLE || s.phase === PHASE.LOBBY) return;
+
+    if (s.phase === PHASE.SKILL_PICK) {
+      const before = JSON.stringify(s.skills?.chosen);
+      s = runAITurn(s);
+      if (JSON.stringify(s.skills?.chosen) !== before) {
+        room.state = s;
+        sendState(room);
+      }
+      if (allSkillsPicked(s)) {
+        room.state = finishSkillPickAndDeal(s);
+        sendState(room);
+        room.aiTimer = setTimeout(tick, 400);
+        return;
+      }
+      // Timeout auto-pick for humans who stalled
+      if (s.skills?.pickDeadline && Date.now() > s.skills.pickDeadline) {
+        room.state = finishSkillPickAndDeal(s);
+        sendState(room);
+        room.aiTimer = setTimeout(tick, 400);
+        return;
+      }
+      room.aiTimer = setTimeout(tick, 400);
+      return;
+    }
+
+    if (s.skills?.prompt && s.seats[s.skills.prompt.seat]?.isAI) {
+      s = runAITurn(s);
+      if (s._skillForcePassSeat != null) {
+        const ps = s._skillForcePassSeat;
+        delete s._skillForcePassSeat;
+        s = pass(s, ps).state;
+      } else if (!s.skills?.prompt) {
+        s = resumeAfterSkillPrompt(s);
+      }
+      room.state = s;
+      sendState(room);
+      room.aiTimer = setTimeout(tick, 400);
+      return;
+    }
+
+    // Prompt timeout for humans
+    if (s.skills?.prompt?.deadline && Date.now() > s.skills.prompt.deadline) {
+      const seat = s.skills.prompt.seat;
+      const r = resolveSkillAction(s, seat, { kind: 'cancel' });
+      s = resumeAfterSkillPrompt(r.state);
+      room.state = s;
+      sendState(room);
+      room.aiTimer = setTimeout(tick, 300);
+      return;
+    }
+
+    if (s.skills?.prompt) {
+      room.aiTimer = setTimeout(tick, 400);
+      return;
+    }
 
     if (s.phase === PHASE.TRIBUTE || s.phase === PHASE.RETURN_TRIBUTE) {
       const before = JSON.stringify(s);
@@ -224,7 +281,7 @@ wss.on('connection', (ws) => {
       room.state.seats.forEach((p, i) => {
         if (p?.isAI) room.seatPlayers.set(i, p.id);
       });
-      room.state = startHand(room.state);
+      room.state = startMatch(room.state);
       sendState(room);
       broadcastLobby();
       pumpAI(room);
@@ -238,11 +295,51 @@ wss.on('connection', (ws) => {
       if (seat < 0) return;
 
       let result;
+      if (msg.action === 'skill_pick') {
+        result = pickSkillGroup(room.state, seat, msg.groupId);
+        if (result.error) return send(ws, { type: 'error', message: result.error });
+        room.state = result.state;
+        if (allSkillsPicked(room.state)) {
+          room.state = finishSkillPickAndDeal(room.state);
+        }
+        sendState(room);
+        pumpAI(room);
+        return;
+      }
+      if (msg.action === 'skill') {
+        result = resolveSkillAction(room.state, seat, {
+          kind: msg.kind || 'confirm',
+          skillId: msg.skillId,
+          option: msg.option,
+          cardId: msg.cardId,
+          cardIds: msg.cardIds,
+          targetSeat: msg.targetSeat,
+          cancel: msg.kind === 'cancel',
+        });
+        if (result.error) return send(ws, { type: 'error', message: result.error });
+        let s = result.state;
+        if (result.forcePass) {
+          const pr = pass(s, seat);
+          if (!pr.error) s = pr.state;
+        } else if (!s.skills?.prompt) {
+          s = resumeAfterSkillPrompt(s);
+        }
+        room.state = s;
+        sendState(room);
+        pumpAI(room);
+        return;
+      }
       if (msg.action === 'play') {
+        if (room.state.skills?.prompt) {
+          return send(ws, { type: 'error', message: '请先处理技能' });
+        }
         const hand = room.state.hands[seat];
         const cards = hand.filter((c) => (msg.cardIds || []).includes(c.id));
         result = playCards(room.state, seat, cards);
       } else if (msg.action === 'pass') {
+        if (room.state.skills?.prompt) {
+          return send(ws, { type: 'error', message: '请先处理技能' });
+        }
         result = pass(room.state, seat);
       } else if (msg.action === 'tribute') {
         result = submitTribute(room.state, seat, msg.cardId);
