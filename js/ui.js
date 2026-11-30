@@ -64,7 +64,7 @@ export function renderLobby(rooms, { connected }) {
         <span>${r.count}/4</span>
       </div>
       <div class="room-card-body">
-        <div class="room-avatar">${(r.hostName || '?')[0]}</div>
+        <div class="room-avatar">${escapeHtml((r.hostName || '?')[0])}</div>
         <div class="room-info">
           <div class="host">${escapeHtml(r.hostName || '房主')}</div>
           <div class="rid">房间号: ${r.id}</div>
@@ -90,7 +90,7 @@ export function renderRoomWait(state) {
     const slot = document.createElement('div');
     slot.className = 'seat-slot' + (p ? ' filled' : '') + (p?.isAI ? ' ai' : '');
     slot.innerHTML = p
-      ? `<div class="av">${p.isAI ? 'AI' : p.name[0]}</div><div>${escapeHtml(p.name)}</div><div style="font-size:0.7rem;opacity:0.7">${i === 0 ? '房主位' : `座位${i + 1}`}</div>`
+      ? `<div class="av">${p.isAI ? 'AI' : escapeHtml(p.name[0] || '?')}</div><div>${escapeHtml(p.name)}</div><div style="font-size:0.7rem;opacity:0.7">${i === 0 ? '房主位' : `座位${i + 1}`}</div>`
       : `<div class="av">+</div><div>空位</div>`;
     row.appendChild(slot);
   }
@@ -228,11 +228,11 @@ function renderSettlement(state) {
   const names = ['头游', '二游', '三游', '末游'];
   let rows = names.map((n, i) => {
     const seat = s.finishOrder[i];
-    return `${n}：${seatName(state, seat)}`;
+    return `${n}：${escapeHtml(seatName(state, seat))}`;
   }).join('<br>');
   rows += `<br>结果：${s.doubleDown ? '双下' : '单下'} +${s.levelUp}级`;
   rows += `<br>我方 ${displayLevel(lv.us)}　对方 ${displayLevel(lv.them)}`;
-  if (s.matchOver) rows += `<br><strong>${s.winnerLabel} 胜利！</strong>`;
+  if (s.matchOver) rows += `<br><strong>${escapeHtml(s.winnerLabel)} 胜利！</strong>`;
   $('#settle-rows').innerHTML = rows;
 }
 

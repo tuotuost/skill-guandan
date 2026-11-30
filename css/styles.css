@@ -15,8 +15,8 @@
   --seat-red: #e53935;
   --card-w: 52px;
   --card-h: 72px;
-  --font-display: "ZCOOL XiaoWei", "Noto Serif SC", "Songti SC", serif;
-  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+  --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
 * { box-sizing: border-box; }
