@@ -5,7 +5,8 @@
 import {
   createInitialState, addPlayer, addAI, fillAI, startHand, playCards, pass,
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
-  dissolveToLobby, PHASE,
+  dissolveToLobby, PHASE, startMatch, finishSkillPickAndDeal, resumeAfterSkillPrompt,
+  allSkillsPicked,
 } from './game.js';
 import {
   autoArrange, defaultArrange, arrangeByMode,
@@ -13,10 +14,13 @@ import {
 } from './arrange.js';
 import { aiChoosePlay } from './ai.js';
 import {
-  showScreen, renderLobby, renderRoomWait, renderTable, toast, bindHandSelection,
-  getSelectedCards, $,
+  showScreen, renderLobby, renderRoomWait, renderTable, renderSkillPick, toast,
+  bindHandSelection, getSelectedCards, $, showSkillDesc, hideSkillDesc,
 } from './ui.js';
 import { NetClient, defaultWsUrl } from './network.js';
+import {
+  pickSkillGroup, resolveSkillAction, autoPickSkill, PICK_SECONDS,
+} from './skills/engine.js';
 
 const TURN_SECONDS = 15;
 
@@ -36,7 +40,16 @@ const ui = {
   arrangeMode: 'none', // none | auto | manual
   manualSpecs: [],
   turnSecondsLeft: null,
+  skillPickSecondsLeft: null,
+  skillPromptSecondsLeft: null,
+  skillDraft: {},
+  lastBannerId: null,
+  bannerShownAt: 0,
+  bannerHideTimer: null,
 };
+
+let skillPickTimerId = null;
+let skillPromptTimerId = null;
 
 function selectionKey(set) {
   return [...(set || [])].sort().join(',');
@@ -93,17 +106,31 @@ function refreshLobby() {
 function refresh() {
   if (state.phase === PHASE.LOBBY && !state.roomId) {
     clearTurnTimer();
+    clearSkillPickTimer();
+    clearSkillPromptTimer();
     refreshLobby();
     return;
   }
   if (state.roomId && state.phase === PHASE.LOBBY) {
     clearTurnTimer();
+    clearSkillPickTimer();
+    clearSkillPromptTimer();
     renderRoomWait(state);
     return;
   }
+  if (state.phase === PHASE.SKILL_PICK) {
+    clearTurnTimer();
+    renderSkillPick(state, ui);
+    scheduleSkillPickTimer();
+    scheduleAI();
+    maybeFinishSkillPick();
+    return;
+  }
   if ([PHASE.DEALING, PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE, PHASE.PLAY, PHASE.SETTLE].includes(state.phase)) {
+    clearSkillPickTimer();
     if (!ui.groups) syncGroupsFromHand();
     renderTable(state, ui);
+    scheduleSkillPromptTimer();
     scheduleAI();
     scheduleHumanTurnTimer();
     return;
@@ -112,6 +139,90 @@ function refresh() {
     clearTurnTimer();
     renderRoomWait(state);
   }
+}
+
+function maybeFinishSkillPick() {
+  if (state.phase !== PHASE.SKILL_PICK) return;
+  if (!allSkillsPicked(state)) return;
+  if (mode === 'online') return; // server deals
+  const s = finishSkillPickAndDeal(state);
+  ui.selected = new Set();
+  ui.arrangeMode = 'none';
+  ui.groups = null;
+  ui.skillDraft = {};
+  setState(s);
+}
+
+function clearSkillPickTimer() {
+  if (skillPickTimerId) {
+    clearInterval(skillPickTimerId);
+    skillPickTimerId = null;
+  }
+  ui.skillPickSecondsLeft = null;
+}
+
+function scheduleSkillPickTimer() {
+  if (state.phase !== PHASE.SKILL_PICK) {
+    clearSkillPickTimer();
+    return;
+  }
+  if (skillPickTimerId) return;
+  const deadline = state.skills?.pickDeadline || (Date.now() + PICK_SECONDS * 1000);
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    ui.skillPickSecondsLeft = left;
+    const el = $('#skill-pick-timer');
+    if (el) el.textContent = String(left);
+    if (left <= 0) {
+      clearSkillPickTimer();
+      if (mode === 'online') {
+        if (!state.skills?.chosen?.[state.localSeat]) {
+          net.gameAction('skill_pick', { groupId: state.skills?.offered?.[state.localSeat]?.[0] });
+        }
+        return;
+      }
+      let s = state;
+      if (!s.skills?.chosen?.[s.localSeat]) {
+        s = autoPickSkill(s, s.localSeat).state;
+      }
+      // AI picks
+      s = runAITurn({ ...s, phase: PHASE.SKILL_PICK });
+      setState(s);
+      maybeFinishSkillPick();
+    }
+  };
+  tick();
+  skillPickTimerId = setInterval(tick, 200);
+}
+
+function clearSkillPromptTimer() {
+  if (skillPromptTimerId) {
+    clearInterval(skillPromptTimerId);
+    skillPromptTimerId = null;
+  }
+  ui.skillPromptSecondsLeft = null;
+}
+
+function scheduleSkillPromptTimer() {
+  const prompt = state.skills?.prompt;
+  if (!prompt || prompt.seat !== state.localSeat) {
+    clearSkillPromptTimer();
+    return;
+  }
+  if (skillPromptTimerId) return;
+  const deadline = prompt.deadline || (Date.now() + 12000);
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    ui.skillPromptSecondsLeft = left;
+    const el = $('#skill-confirm-timer');
+    if (el) el.textContent = String(left);
+    if (left <= 0) {
+      clearSkillPromptTimer();
+      onSkillCancel();
+    }
+  };
+  tick();
+  skillPromptTimerId = setInterval(tick, 200);
 }
 
 function setState(next) {
@@ -260,6 +371,35 @@ function scheduleAI() {
   if (mode === 'online') return;
   if (state.phase === PHASE.SETTLE || state.phase === PHASE.LOBBY) return;
 
+  if (state.phase === PHASE.SKILL_PICK) {
+    const needAI = state.seats.some((p, i) => p?.isAI && !state.skills?.chosen?.[i]);
+    if (needAI) {
+      aiTimer = setTimeout(() => {
+        setState(runAITurn(state));
+        maybeFinishSkillPick();
+      }, 400);
+    }
+    return;
+  }
+
+  // Skill prompt for AI
+  if (state.skills?.prompt && state.seats[state.skills.prompt.seat]?.isAI) {
+    aiTimer = setTimeout(() => {
+      let s = runAITurn(state);
+      if (s._skillForcePassSeat != null) {
+        const ps = s._skillForcePassSeat;
+        delete s._skillForcePassSeat;
+        const r = pass(s, ps);
+        s = r.state;
+      } else if (!s.skills?.prompt) {
+        s = resumeAfterSkillPrompt(s);
+      }
+      ui.skillDraft = {};
+      setState(s);
+    }, 500);
+    return;
+  }
+
   if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
     aiTimer = setTimeout(() => {
       setState(runAITribute(state));
@@ -268,6 +408,8 @@ function scheduleAI() {
   }
 
   if (state.phase === PHASE.PLAY) {
+    // Human prompt blocks
+    if (state.skills?.prompt) return;
     const p = state.seats[state.currentSeat];
     if (p?.isAI) {
       aiTimer = setTimeout(() => {
@@ -366,12 +508,110 @@ function wire() {
       return;
     }
     let s = fillAI(state);
-    s = startHand(s);
+    s = startMatch(s);
     ui.selected = new Set();
     ui.arrangeMode = 'none';
     ui.groups = null;
+    ui.skillDraft = {};
     setState(s);
   };
+
+  $('#skill-offer-row')?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-group-id]');
+    if (!card || state.phase !== PHASE.SKILL_PICK) return;
+    const groupId = card.dataset.groupId;
+    if (mode === 'online') {
+      net.gameAction('skill_pick', { groupId });
+      return;
+    }
+    const r = pickSkillGroup(state, state.localSeat, groupId);
+    if (r.error) return toast(r.error);
+    setState(r.state);
+    maybeFinishSkillPick();
+  });
+
+  // Skill icons: click → desc; ready active → activate
+  document.addEventListener('click', (e) => {
+    const icon = e.target.closest('.skill-icon');
+    if (!icon) return;
+    const seat = Number(icon.dataset.seat);
+    const skillId = icon.dataset.skillId;
+    if (Number.isNaN(seat) || !skillId) return;
+
+    const inst = state.skills?.instances?.[seat];
+    const sk = inst?.skills?.find((x) => x.id === skillId);
+    if (!sk) return;
+
+    // Self active + eligible → start activation; else show description
+    if (seat === state.localSeat && sk.type === 'active' && !(sk.usesLeft != null && sk.usesLeft <= 0)) {
+      if (mode === 'online') {
+        net.gameAction('skill', { kind: 'activate', skillId });
+        return;
+      }
+      const r = resolveSkillAction(state, state.localSeat, { kind: 'activate', skillId });
+      if (r.error) {
+        showSkillDesc(state, seat, skillId);
+        toast(r.error);
+        return;
+      }
+      ui.skillDraft = {};
+      setState(r.state);
+      return;
+    }
+    showSkillDesc(state, seat, skillId);
+  });
+
+  $('#btn-skill-desc-close')?.addEventListener('click', () => hideSkillDesc());
+  $('#skill-desc-panel')?.addEventListener('click', (e) => {
+    if (e.target.id === 'skill-desc-panel') hideSkillDesc();
+  });
+
+  $('#skill-confirm-body')?.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-option]');
+    if (opt) {
+      ui.skillDraft = { ...ui.skillDraft, option: opt.dataset.option };
+      renderTable(state, ui);
+      return;
+    }
+    const seatChip = e.target.closest('[data-target-seat]');
+    if (seatChip) {
+      ui.skillDraft = { ...ui.skillDraft, targetSeat: Number(seatChip.dataset.targetSeat) };
+      renderTable(state, ui);
+      return;
+    }
+    const card = e.target.closest('[data-prompt-card]');
+    if (!card) return;
+    const id = card.dataset.promptCard;
+    const prompt = state.skills?.prompt;
+    if (!prompt) return;
+    if (prompt.kind === 'steal_from_straight' || prompt.kind === 'bomb_discard') {
+      ui.skillDraft = { ...ui.skillDraft, cardId: id, cardIds: [id] };
+    } else if (prompt.kind === 'seize_pass') {
+      const set = new Set(ui.skillDraft.cardIds || []);
+      if (set.has(id)) set.delete(id);
+      else if (set.size < 2) set.add(id);
+      ui.skillDraft = { ...ui.skillDraft, cardIds: [...set] };
+    } else if (prompt.kind === 'force_a2345') {
+      const set = new Set(ui.skillDraft.cardIds || []);
+      if (set.has(id)) set.delete(id);
+      else if (set.size < 3) set.add(id);
+      ui.skillDraft = { ...ui.skillDraft, cardIds: [...set] };
+    } else if (prompt.kind === 'opening_gift') {
+      const set = new Set(ui.skillDraft.cardIds || []);
+      if (set.has(id)) set.delete(id);
+      else if (set.size < 2) set.add(id);
+      ui.skillDraft = { ...ui.skillDraft, cardIds: [...set] };
+    } else if (prompt.kind === 'cede_lead') {
+      const set = new Set(ui.skillDraft.cardIds || []);
+      if (set.has(id)) set.delete(id);
+      else if (set.size < 2) set.add(id);
+      ui.skillDraft = { ...ui.skillDraft, cardIds: [...set] };
+    }
+    renderTable(state, ui);
+  });
+
+  $('#btn-skill-cancel')?.addEventListener('click', () => onSkillCancel());
+  $('#btn-skill-ok')?.addEventListener('click', () => onSkillConfirm());
 
   $('#btn-leave-room').onclick = () => {
     if (mode === 'online') net.leaveRoom();
@@ -540,6 +780,50 @@ function onPass() {
   setState(r.state);
 }
 
+function onSkillCancel() {
+  if (!state.skills?.prompt || state.skills.prompt.seat !== state.localSeat) return;
+  if (mode === 'online') {
+    net.gameAction('skill', { kind: 'cancel' });
+    ui.skillDraft = {};
+    return;
+  }
+  const r = resolveSkillAction(state, state.localSeat, { kind: 'cancel' });
+  ui.skillDraft = {};
+  clearSkillPromptTimer();
+  let s = r.state;
+  s = resumeAfterSkillPrompt(s);
+  setState(s);
+}
+
+function onSkillConfirm() {
+  if (!state.skills?.prompt || state.skills.prompt.seat !== state.localSeat) return;
+  const draft = ui.skillDraft || {};
+  const payload = {
+    kind: 'confirm',
+    option: draft.option,
+    cardId: draft.cardId,
+    cardIds: draft.cardIds,
+    targetSeat: draft.targetSeat,
+  };
+  if (mode === 'online') {
+    net.gameAction('skill', payload);
+    ui.skillDraft = {};
+    return;
+  }
+  const r = resolveSkillAction(state, state.localSeat, payload);
+  if (r.error) return toast(r.error);
+  ui.skillDraft = {};
+  clearSkillPromptTimer();
+  let s = r.state;
+  if (r.forcePass) {
+    const pr = pass(s, state.localSeat);
+    if (!pr.error) s = pr.state;
+  } else {
+    s = resumeAfterSkillPrompt(s);
+  }
+  setState(s);
+}
+
 /* ---------- Online handlers ---------- */
 
 function wireNet() {
@@ -636,8 +920,28 @@ window.__GUANDAN__ = {
   async playToSettle(maxSteps = 400) {
     clearTimeout(aiTimer);
     clearTurnTimer();
+    clearSkillPickTimer();
     let steps = 0;
     while (steps++ < maxSteps && state.phase !== PHASE.SETTLE) {
+      if (state.phase === PHASE.SKILL_PICK) {
+        setState(runAITurn(state));
+        if (allSkillsPicked(state)) {
+          setState(finishSkillPickAndDeal(state));
+        }
+        continue;
+      }
+      if (state.skills?.prompt) {
+        setState(runAITurn(state));
+        if (state._skillForcePassSeat != null) {
+          const ps = state._skillForcePassSeat;
+          delete state._skillForcePassSeat;
+          const r = pass(state, ps);
+          if (!r.error) setState(r.state);
+        } else if (!state.skills?.prompt) {
+          setState(resumeAfterSkillPrompt(state));
+        }
+        continue;
+      }
       if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
         setState(runAITribute(state));
         if (state.phase === PHASE.TRIBUTE) {

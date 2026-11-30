@@ -11,9 +11,15 @@ import {
 } from './rules.js';
 import { aiChoosePlay, aiChooseTribute, aiChooseReturnTribute } from './ai.js';
 import { defaultArrange } from './arrange.js';
+import {
+  beginSkillPick, materializeInstances, afterDealSkills, afterPlaySkills,
+  afterPassSkills, runAISkills, clearSkillPointsOnSettle, emptySkillsState,
+  allSkillsPicked, autoPickAllPending,
+} from './skills/engine.js';
 
 export const PHASE = {
   LOBBY: 'lobby',
+  SKILL_PICK: 'skill_pick',
   DEALING: 'dealing',
   TRIBUTE: 'tribute',
   RETURN_TRIBUTE: 'return_tribute',
@@ -49,6 +55,7 @@ export function createInitialState(opts = {}) {
     scores: { us: 0, them: 0 }, // hand wins count optional
     message: '',
     turnDeadline: null,
+    skills: emptySkillsState(),
   };
 }
 
@@ -79,6 +86,21 @@ export function fillAI(state) {
   return s;
 }
 
+/** Enter skill-pick before dealing. Call when host starts a match/hand. */
+export function startMatch(state) {
+  let s = cloneState(state);
+  s = beginSkillPick(s);
+  return s;
+}
+
+/** After all players picked skills → deal cards and enter play/tribute. */
+export function finishSkillPickAndDeal(state, { withTribute = false } = {}) {
+  let s = cloneState(state);
+  if (!allSkillsPicked(s)) s = autoPickAllPending(s);
+  s = materializeInstances(s);
+  return startHand(s, { withTribute });
+}
+
 export function startHand(state, { withTribute = false } = {}) {
   let s = cloneState(state);
   const deck = shuffle(createDeck());
@@ -94,6 +116,10 @@ export function startHand(state, { withTribute = false } = {}) {
   s.settlement = null;
   s.message = '';
   s.history = [];
+  // Points reset each hand; keep chosen group / rematerialize uses
+  if (s.skills?.chosen?.every(Boolean)) {
+    s = materializeInstances(s);
+  }
 
   if (withTribute && s.tributeState?.pending?.length) {
     s.phase = PHASE.TRIBUTE;
@@ -105,6 +131,7 @@ export function startHand(state, { withTribute = false } = {}) {
     s.leadSeat = s.currentSeat;
     s.tributeState = null;
     s.message = `${seatName(s, s.currentSeat)} 出牌`;
+    s = afterDealSkills(s);
   }
   return s;
 }
@@ -157,6 +184,13 @@ export function playCards(state, seat, cards) {
   s.leadSeat = seat;
   s.history.push({ seat, action: 'play', combo: { ...combo, cards: selected }, label: comboLabel(combo) });
 
+  // Skill layer (passives / prompts) — before finish check so spawned cards can save you
+  const skillRes = afterPlaySkills(s, seat, combo, selected);
+  s = skillRes.state;
+  for (let i = 0; i < 4; i++) {
+    s.arranged[i] = defaultArrange(s.hands[i], s.bankLevel);
+  }
+
   if (s.hands[seat].length === 0) {
     s.finished[seat] = true;
     s.finishOrder.push(seat);
@@ -167,6 +201,11 @@ export function playCards(state, seat, cards) {
       if (remaining != null) s.finishOrder.push(remaining);
       return { state: finishHand(s), error: null };
     }
+  }
+
+  // If a skill prompt is pending, hold turn advance until resolved (except actor finished)
+  if (s.skills?.prompt) {
+    return { state: s, error: null };
   }
 
   s = advanceTurn(s);
@@ -184,6 +223,9 @@ export function pass(state, seat) {
   s.history.push({ seat, action: 'pass' });
   s.message = `${seatName(s, seat)} 不出`;
 
+  const skillRes = afterPassSkills(s, seat);
+  s = skillRes.state;
+
   // If all other active players passed, clear and leader continues
   const active = [0, 1, 2, 3].filter((i) => !s.finished[i]);
   const others = active.filter((i) => i !== s.lastComboSeat);
@@ -197,6 +239,10 @@ export function pass(state, seat) {
     s.currentSeat = s.leadSeat;
     if (s.finished[s.currentSeat]) s.currentSeat = nextActive(s, s.currentSeat);
     s.message = `${seatName(s, s.currentSeat)} 继续出牌`;
+    return { state: s, error: null };
+  }
+
+  if (s.skills?.prompt) {
     return { state: s, error: null };
   }
 
@@ -224,6 +270,7 @@ function finishTitle(n) {
 
 function finishHand(s) {
   s.phase = PHASE.SETTLE;
+  s = clearSkillPointsOnSettle(s);
   const settlement = settleHand(s.finishOrder, teamOf);
   s.settlement = settlement;
 
@@ -326,17 +373,52 @@ export function submitReturnTribute(state, fromSeat, cardId) {
     s.leadSeat = s.currentSeat;
     s.lastCombo = null;
     s.message = `${seatName(s, s.currentSeat)} 出牌`;
+    s = afterDealSkills(s);
   }
   return { state: s, error: null };
 }
 
 export function runAITurn(state) {
   let s = cloneState(state);
+
+  if (s.phase === PHASE.SKILL_PICK) {
+    s = runAISkills(s);
+    return s;
+  }
+
+  // Resolve AI skill prompts first
+  if (s.skills?.prompt && s.seats[s.skills.prompt.seat]?.isAI) {
+    s = runAISkills(s);
+    if (s._skillForcePassSeat != null) {
+      const ps = s._skillForcePassSeat;
+      delete s._skillForcePassSeat;
+      return pass(s, ps).state;
+    }
+    // If prompt cleared and turn held, advance if needed
+    if (!s.skills.prompt && s.phase === PHASE.PLAY) {
+      // After play-triggered prompt, may need to advance turn
+      const last = s.history[s.history.length - 1];
+      if (last?.action === 'play' && s.currentSeat === last.seat && !s.finished[last.seat]) {
+        s = advanceTurn(s);
+      }
+    }
+    return s;
+  }
+
   const seat = s.currentSeat;
   const player = s.seats[seat];
   if (!player?.isAI) return s;
 
   if (s.phase === PHASE.PLAY) {
+    // Maybe use an active skill first
+    s = runAISkills(s);
+    if (s._skillForcePassSeat != null) {
+      const ps = s._skillForcePassSeat;
+      delete s._skillForcePassSeat;
+      return pass(s, ps).state;
+    }
+    if (s.skills?.prompt) return s;
+
     const prev = s.lastCombo && s.lastComboSeat !== seat ? s.lastCombo : null;
     const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel, {
       seat,
@@ -378,15 +460,32 @@ export function rematchSameRoom(state) {
   // Keep levels; start next hand with tribute if pending
   const hasTribute = s.tributeState?.pending?.length && !s.settlement?.matchOver;
   if (s.settlement?.matchOver) {
-    // Reset match levels, keep room
+    // Reset match levels, keep room — re-pick skills
     s.level = { us: '2', them: '2' };
     s.bankLevel = '2';
     s.playingTeam = 0;
     s.scores = { us: 0, them: 0 };
     s.tributeState = null;
-    return startHand(s, { withTribute: false });
+    return startMatch(s);
   }
+  // Same match next hand: keep skill groups, refresh uses via startHand
   return startHand(s, { withTribute: !!hasTribute });
+}
+
+export function resumeAfterSkillPrompt(state) {
+  let s = cloneState(state);
+  if (s.skills?.prompt) return s;
+  if (s.phase !== PHASE.PLAY) return s;
+  // After resolving prompts that blocked turn advance
+  const last = s.history[s.history.length - 1];
+  if (last?.action === 'play' && s.currentSeat === last.seat && !s.finished[s.currentSeat]) {
+    // Check if we already advanced (current differs from lead after pass chain)
+    // Only advance if passCount wasn't cleared as free lead
+    if (s.lastCombo && s.lastComboSeat === last.seat) {
+      s = advanceTurn(s);
+    }
+  }
+  return s;
 }
 
 export function dissolveToLobby(state) {
@@ -404,7 +503,14 @@ export function publicState(state, viewerSeat) {
   s.localSeat = viewerSeat;
   s.hands = s.hands.map((h, i) => (i === viewerSeat ? h : h.map(() => ({ id: 'hidden', hidden: true }))));
   s.arranged = s.arranged.map((g, i) => (i === viewerSeat ? g : null));
+  // Skill offers: only show own offers in pick phase; instances are public
+  if (s.skills?.offered) {
+    s.skills.offered = s.skills.offered.map((o, i) => (i === viewerSeat ? o : o.map(() => '???')));
+  }
   return s;
 }
 
-export { comboLabel, analyzeCombo, canBeat, defaultArrange, isWild, isLevelCard };
+export {
+  comboLabel, analyzeCombo, canBeat, defaultArrange, isWild, isLevelCard,
+  beginSkillPick, materializeInstances, allSkillsPicked, autoPickAllPending,
+};
