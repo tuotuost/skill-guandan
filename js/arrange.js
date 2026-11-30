@@ -1,8 +1,8 @@
 /**
  * Hand arrange modes:
  * - default (unsorted): one horizontal fan, high→low
- * - auto (一键理): labeled combo groups
- * - smart (自主理): bombs left, special combos right, singles folded into stream
+ * - auto (一键理): bombs/级 left → singles mid → specials right
+ * - smart / manual (自主理): group a valid selected combo only
  */
 
 import { isWild, isLevelCard, RANK_VALUE, RANKS, sortHand } from './cards.js';
@@ -29,11 +29,14 @@ export function defaultArrange(hand, levelRank) {
 
 /**
  * Auto-arrange hand into labeled groups (一键理).
+ * L→R: bombs / 级配 → pairs/triples → singles (horizontal) → specials.
  * Returns [{ label, cards, kind }]
  */
 export function autoArrange(hand, levelRank) {
   const remaining = hand.slice();
-  const groups = [];
+  const left = [];
+  const mid = [];
+  const right = [];
 
   const take = (ids) => {
     const set = new Set(ids);
@@ -47,123 +50,111 @@ export function autoArrange(hand, levelRank) {
     return picked.reverse();
   };
 
-  // 1) Joker bomb / jokers
+  // --- LEFT: bombs / jokers / 级配 ---
   const jokers = remaining.filter(isJokerCard);
   if (jokers.length >= 4) {
-    groups.push({ label: '天王炸', kind: 'bomb', cards: take(jokers.map((c) => c.id)) });
+    left.push({ label: '天王炸', kind: 'bomb', cards: take(jokers.map((c) => c.id)) });
   } else if (jokers.length) {
-    groups.push({ label: '王', kind: 'joker', cards: take(jokers.map((c) => c.id)) });
+    left.push({ label: '王', kind: 'joker', cards: take(jokers.map((c) => c.id)) });
   }
 
-  // 2) Bombs by rank
   const byRank = {};
   for (const c of remaining) {
-    if (isWild(c, levelRank)) continue;
-    if (isJokerCard(c)) continue;
+    if (isWild(c, levelRank) || isJokerCard(c)) continue;
     (byRank[c.rank] ||= []).push(c);
   }
-
   const bombRanks = Object.keys(byRank)
     .map((r) => ({ rank: r, cards: byRank[r], n: byRank[r].length }))
     .filter((x) => x.n >= 4)
     .sort((a, b) => b.n - a.n || RANK_VALUE[b.rank] - RANK_VALUE[a.rank]);
-
   for (const b of bombRanks) {
-    const cards = take(b.cards.map((c) => c.id));
-    groups.push({ label: `${b.n}炸`, kind: 'bomb', cards });
+    left.push({ label: `${b.n}炸`, kind: 'bomb', cards: take(b.cards.map((c) => c.id)) });
   }
 
-  // Level wilds + remaining level cards
   const levelLeft = remaining.filter((c) => isLevelCard(c, levelRank));
   if (levelLeft.length >= 1) {
-    groups.push({
+    left.push({
       label: levelLeft.some((c) => isWild(c, levelRank)) ? '级/配' : '级牌',
       kind: 'level',
       cards: take(levelLeft.map((c) => c.id)),
     });
   }
 
-  // 3) Straight flushes / straights
+  // --- RIGHT: specials (extracted before mid so singles stay middle) ---
   let guard = 0;
   while (guard++ < 8) {
     const sf = findBestRun(remaining, levelRank, true);
     if (!sf) break;
-    groups.push({ label: '同花顺', kind: 'sf', cards: take(sf.map((c) => c.id)) });
+    right.push({ label: '同花顺', kind: 'sf', cards: take(sf.map((c) => c.id)) });
   }
-  guard = 0;
-  while (guard++ < 8) {
-    const st = findBestRun(remaining, levelRank, false);
-    if (!st) break;
-    groups.push({ label: '顺子', kind: 'straight', cards: take(st.map((c) => c.id)) });
-  }
-
-  // 4) Plates / consecutive pairs / fullhouse
   guard = 0;
   while (guard++ < 4) {
     const plate = findPlate(remaining, levelRank);
     if (!plate) break;
-    groups.push({ label: '钢板', kind: 'plate', cards: take(plate.map((c) => c.id)) });
+    right.push({ label: '钢板', kind: 'plate', cards: take(plate.map((c) => c.id)) });
   }
   guard = 0;
   while (guard++ < 4) {
     const cp = findConsecPairs(remaining, levelRank);
     if (!cp) break;
     const n = Math.floor(cp.length / 2);
-    groups.push({
+    right.push({
       label: n >= 3 ? `${n}连对` : '连对',
       kind: 'consec',
       cards: take(cp.map((c) => c.id)),
     });
   }
   guard = 0;
+  while (guard++ < 8) {
+    const st = findBestRun(remaining, levelRank, false);
+    if (!st) break;
+    right.push({ label: '顺子', kind: 'straight', cards: take(st.map((c) => c.id)) });
+  }
+  guard = 0;
   while (guard++ < 4) {
     const fh = findFullhouse(remaining, levelRank);
     if (!fh) break;
-    groups.push({ label: '三带二', kind: 'fullhouse', cards: take(fh.map((c) => c.id)) });
+    right.push({ label: '三带二', kind: 'fullhouse', cards: take(fh.map((c) => c.id)) });
   }
 
-  // 5) Triples / pairs
+  // --- MID: triples / pairs as stacks, then singles as one horizontal row ---
   const byRank2 = {};
   for (const c of remaining) {
     if (isJokerCard(c) || isWild(c, levelRank)) continue;
     (byRank2[c.rank] ||= []).push(c);
   }
   const ranksSorted = Object.keys(byRank2).sort((a, b) => RANK_VALUE[b] - RANK_VALUE[a]);
+  const singles = [];
   for (const r of ranksSorted) {
     const cards = byRank2[r];
     if (cards.length >= 3) {
-      groups.push({ label: '三张', kind: 'triple', cards: take(cards.slice(0, 3).map((c) => c.id)) });
-      const left = remaining.filter((c) => c.rank === r);
-      if (left.length >= 2) {
-        groups.push({ label: '对', kind: 'pair', cards: take(left.slice(0, 2).map((c) => c.id)) });
-      } else if (left.length === 1) {
-        groups.push({ label: '', kind: 'single', cards: take([left[0].id]) });
+      mid.push({ label: '三张', kind: 'triple', cards: take(cards.slice(0, 3).map((c) => c.id)) });
+      const leftCards = remaining.filter((c) => c.rank === r);
+      if (leftCards.length >= 2) {
+        mid.push({ label: '对', kind: 'pair', cards: take(leftCards.slice(0, 2).map((c) => c.id)) });
+      } else if (leftCards.length === 1) {
+        singles.push(...take([leftCards[0].id]));
       }
     } else if (cards.length === 2) {
-      groups.push({ label: '对', kind: 'pair', cards: take(cards.map((c) => c.id)) });
+      mid.push({ label: '对', kind: 'pair', cards: take(cards.map((c) => c.id)) });
+    } else if (cards.length === 1) {
+      singles.push(...take([cards[0].id]));
     }
   }
 
-  // 6) Rest as singles — merge into one unlabeled stream
-  const rest = sortHandDisplay(remaining.slice(), levelRank);
-  for (const c of rest) {
-    groups.push({ label: '', kind: 'single', cards: take([c.id]) });
+  // Any leftover (wilds etc.)
+  singles.push(...sortHandDisplay(remaining.slice(), levelRank));
+  remaining.length = 0;
+
+  if (singles.length) {
+    mid.push({
+      label: '',
+      kind: 'singles',
+      cards: sortHandDisplay(singles, levelRank),
+    });
   }
 
-  const merged = [];
-  let singleBucket = null;
-  for (const g of groups) {
-    if ((g.kind === 'single' || g.kind === 'singles') && !g.label) {
-      if (!singleBucket) {
-        singleBucket = { label: '', kind: 'singles', cards: [] };
-        merged.push(singleBucket);
-      }
-      singleBucket.cards.push(...g.cards);
-    } else {
-      merged.push(g);
-    }
-  }
-  return merged.filter((g) => g.cards.length);
+  return [...left, ...mid, ...right].filter((g) => g.cards.length);
 }
 
 /**
@@ -446,6 +437,97 @@ export function flattenGroups(groups) {
   return groups.flatMap((g) => g.cards);
 }
 
+export function kindFromCombo(combo) {
+  if (!combo) return 'manual';
+  switch (combo.type) {
+    case COMBO.SINGLE: return 'single';
+    case COMBO.PAIR: return 'pair';
+    case COMBO.TRIPLE: return 'triple';
+    case COMBO.FULLHOUSE: return 'fullhouse';
+    case COMBO.STRAIGHT: return 'straight';
+    case COMBO.CONSEC_PAIRS: return 'consec';
+    case COMBO.PLATE: return 'plate';
+    case COMBO.BOMB: return 'bomb';
+    case COMBO.STRAIGHT_FLUSH: return 'sf';
+    case COMBO.JOKER_BOMB: return 'bomb';
+    default: return 'manual';
+  }
+}
+
+/** True when a group is an arranged (labeled/stacked) unit, not the loose singles stream. */
+export function isArrangedGroup(g) {
+  if (!g) return false;
+  if (g.kind === 'singles' || g.kind === 'single') return false;
+  if (g.label) return true;
+  return ['bomb', 'joker', 'level', 'sf', 'straight', 'plate', 'consec', 'fullhouse', 'triple', 'pair', 'manual'].includes(g.kind);
+}
+
+/**
+ * Group only the selected cards into one labeled combo stack.
+ * Remaining cards keep prior grouping where possible; loose leftovers become a singles row.
+ */
+export function arrangeSelectedCards(groups, selectedCards, levelRank) {
+  const combo = analyzeCombo(selectedCards, levelRank);
+  if (!combo) return { error: '选中的牌不是有效牌型' };
+  const ids = new Set(selectedCards.map((c) => c.id));
+  const kept = [];
+  for (const g of groups || []) {
+    const cards = g.cards.filter((c) => !ids.has(c.id));
+    if (cards.length) kept.push({ ...g, cards });
+  }
+  const newGroup = {
+    label: comboLabel(combo),
+    kind: kindFromCombo(combo),
+    cards: selectedCards.slice(),
+  };
+  return { groups: normalizeGroups([...kept, newGroup], levelRank), combo };
+}
+
+/**
+ * Ungroup only arranged groups that intersect the current selection.
+ * Selected cards from those groups (and the rest of those groups) fold into the singles stream.
+ */
+export function restoreSelectedGroups(groups, selectedIds, levelRank) {
+  const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds || []);
+  if (!selected.size) return { error: '请先选择要恢复的牌组', groups };
+  const keep = [];
+  const released = [];
+  let touched = false;
+  for (const g of groups || []) {
+    const hit = g.cards.some((c) => selected.has(c.id));
+    if (hit && isArrangedGroup(g)) {
+      released.push(...g.cards);
+      touched = true;
+    } else {
+      keep.push(g);
+    }
+  }
+  if (!touched) return { error: '请选择已理好的牌组', groups };
+  return { groups: normalizeGroups([...keep, { label: '', kind: 'singles', cards: released }], levelRank) };
+}
+
+/** Merge adjacent unlabeled singles and drop empties. */
+export function normalizeGroups(groups, levelRank) {
+  const out = [];
+  let singles = null;
+  for (const g of groups || []) {
+    if (!g.cards?.length) continue;
+    if ((g.kind === 'single' || g.kind === 'singles') && !g.label) {
+      if (!singles) {
+        singles = { label: '', kind: 'singles', cards: [] };
+        out.push(singles);
+      }
+      singles.cards.push(...g.cards);
+    } else {
+      out.push({ ...g, cards: g.cards.slice() });
+    }
+  }
+  if (singles) {
+    singles.cards = sortHandDisplay(singles.cards, levelRank);
+  }
+  return out.filter((g) => g.cards.length);
+}
+
 export function regroupManual(hand, groupSpecs, levelRank) {
   const byId = Object.fromEntries(hand.map((c) => [c.id, c]));
   const used = new Set();
@@ -471,5 +553,6 @@ export function regroupManual(hand, groupSpecs, levelRank) {
 export function arrangeByMode(hand, levelRank, mode) {
   if (mode === 'auto') return autoArrange(hand, levelRank);
   if (mode === 'smart') return smartArrange(hand, levelRank);
+  // manual: caller keeps groups; fall back to unsorted if forced rebuild
   return defaultArrange(hand, levelRank);
 }

@@ -7,7 +7,10 @@ import {
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
   dissolveToLobby, PHASE,
 } from './game.js';
-import { autoArrange, smartArrange, defaultArrange, arrangeByMode } from './arrange.js';
+import {
+  autoArrange, defaultArrange, arrangeByMode,
+  arrangeSelectedCards, restoreSelectedGroups,
+} from './arrange.js';
 import { aiChoosePlay } from './ai.js';
 import {
   showScreen, renderLobby, renderRoomWait, renderTable, toast, bindHandSelection,
@@ -25,14 +28,28 @@ let aiTimer = null;
 let turnTimerId = null;
 let turnEndsAt = 0;
 let turnSeatKey = null; // `${handId}-${seat}` to restart timer once per turn
+let hintSelectionKey = null;
 
 const ui = {
   selected: new Set(),
   groups: null,
-  arrangeMode: 'none', // none | auto | smart
+  arrangeMode: 'none', // none | auto | manual
   manualSpecs: [],
   turnSecondsLeft: null,
 };
+
+function selectionKey(set) {
+  return [...(set || [])].sort().join(',');
+}
+
+function clearHintMemory() {
+  hintSelectionKey = null;
+}
+
+function afterArrangeRender() {
+  renderTable(state, ui);
+  updateTimerDom(ui.turnSecondsLeft);
+}
 
 function playerName() {
   return $('#player-name')?.value?.trim() || net.playerName;
@@ -40,7 +57,32 @@ function playerName() {
 
 function syncGroupsFromHand() {
   const hand = state.hands?.[state.localSeat] || [];
-  ui.groups = arrangeByMode(hand, state.bankLevel, ui.arrangeMode);
+  if (ui.arrangeMode === 'auto') {
+    ui.groups = autoArrange(hand, state.bankLevel);
+    return;
+  }
+  if (ui.arrangeMode === 'manual' && ui.groups?.length) {
+    const ids = new Set(hand.map((c) => c.id));
+    ui.groups = ui.groups
+      .map((g) => ({ ...g, cards: g.cards.filter((c) => ids.has(c.id)) }))
+      .filter((g) => g.cards.length);
+    const present = new Set(flattenGroupIds(ui.groups));
+    const missing = hand.filter((c) => !present.has(c.id));
+    if (missing.length) {
+      ui.groups.push({ label: '', kind: 'singles', cards: missing });
+    }
+    if (!ui.groups.length) {
+      ui.arrangeMode = 'none';
+      ui.groups = defaultArrange(hand, state.bankLevel);
+    }
+    return;
+  }
+  ui.arrangeMode = 'none';
+  ui.groups = arrangeByMode(hand, state.bankLevel, 'none');
+}
+
+function flattenGroupIds(groups) {
+  return (groups || []).flatMap((g) => g.cards.map((c) => c.id));
 }
 
 function refreshLobby() {
@@ -184,14 +226,24 @@ function applyHint() {
   const choice = aiChoosePlay(state.hands[state.localSeat], prev, state.bankLevel);
   if (choice.action === 'pass') {
     ui.selected = new Set();
-    renderTable(state, ui);
-    updateTimerDom(ui.turnSecondsLeft);
+    clearHintMemory();
+    afterArrangeRender();
     toast('没有可压的牌，建议不出');
     return;
   }
-  ui.selected = new Set(choice.cards.map((c) => c.id));
-  renderTable(state, ui);
-  updateTimerDom(ui.turnSecondsLeft);
+  const ids = choice.cards.map((c) => c.id);
+  const key = [...ids].sort().join(',');
+  // Second click on same hint clears selection
+  if (hintSelectionKey === key && selectionKey(ui.selected) === key) {
+    ui.selected = new Set();
+    clearHintMemory();
+    afterArrangeRender();
+    toast('已取消提示');
+    return;
+  }
+  ui.selected = new Set(ids);
+  hintSelectionKey = key;
+  afterArrangeRender();
   toast('已选中提示牌型');
 }
 
@@ -325,35 +377,73 @@ function wire() {
   $('#btn-pass').onclick = () => onPass();
   $('#btn-hint').onclick = () => applyHint();
 
+  // 一键理: toggle — first arranges all; second restores entire hand
   $('#btn-arrange').onclick = () => {
+    const hand = state.hands[state.localSeat] || [];
+    if (ui.arrangeMode === 'auto') {
+      ui.arrangeMode = 'none';
+      ui.manualSpecs = [];
+      ui.selected = new Set();
+      clearHintMemory();
+      ui.groups = defaultArrange(hand, state.bankLevel);
+      afterArrangeRender();
+      toast('已取消一键理牌');
+      return;
+    }
     ui.arrangeMode = 'auto';
-    ui.groups = autoArrange(state.hands[state.localSeat], state.bankLevel);
+    ui.manualSpecs = [];
     ui.selected = new Set();
-    renderTable(state, ui);
-    updateTimerDom(ui.turnSecondsLeft);
+    clearHintMemory();
+    ui.groups = autoArrange(hand, state.bankLevel);
+    afterArrangeRender();
     toast('一键理牌完成');
   };
 
+  // 自主理: only group a valid selected combo; if 一键理 active, restore all first
   $('#btn-manual-arrange').onclick = () => {
-    // 自主理: smart commercial layout (bombs left, combos right)
-    ui.arrangeMode = 'smart';
-    ui.groups = smartArrange(state.hands[state.localSeat], state.bankLevel);
+    const hand = state.hands[state.localSeat] || [];
+    const selected = getSelectedCards(state, ui);
+    if (!selected.length) {
+      toast('请先选择要理的牌');
+      return;
+    }
+    if (ui.arrangeMode === 'auto') {
+      ui.arrangeMode = 'none';
+      ui.groups = defaultArrange(hand, state.bankLevel);
+      ui.manualSpecs = [];
+    }
+    const base = ui.groups || defaultArrange(hand, state.bankLevel);
+    const result = arrangeSelectedCards(base, selected, state.bankLevel);
+    if (result.error) {
+      toast(result.error);
+      return;
+    }
+    const selectedIds = new Set(selected.map((c) => c.id));
+    const label = result.groups.find((g) => g.cards.some((c) => selectedIds.has(c.id)) && g.label)?.label;
+    ui.arrangeMode = 'manual';
+    ui.groups = result.groups;
     ui.selected = new Set();
-    ui.manualSpecs = [];
-    renderTable(state, ui);
-    updateTimerDom(ui.turnSecondsLeft);
-    toast('自主理牌完成');
+    clearHintMemory();
+    afterArrangeRender();
+    toast(label ? `已理成${label}` : '自主理牌完成');
   };
 
-  // 恢复: fully cancel arrange → default unsorted
+  // 恢复: ungroup only currently selected arranged group(s)
   $('#btn-reset-sel').onclick = () => {
-    ui.arrangeMode = 'none';
-    ui.manualSpecs = [];
+    const hand = state.hands[state.localSeat] || [];
+    const base = ui.groups || defaultArrange(hand, state.bankLevel);
+    const result = restoreSelectedGroups(base, ui.selected, state.bankLevel);
+    if (result.error) {
+      toast(result.error);
+      return;
+    }
+    ui.groups = result.groups;
+    const stillArranged = result.groups.some((g) => g.label || (g.kind !== 'singles' && g.kind !== 'single'));
+    ui.arrangeMode = stillArranged ? 'manual' : 'none';
     ui.selected = new Set();
-    ui.groups = defaultArrange(state.hands[state.localSeat], state.bankLevel);
-    renderTable(state, ui);
-    updateTimerDom(ui.turnSecondsLeft);
-    toast('已恢复未理牌');
+    clearHintMemory();
+    afterArrangeRender();
+    toast('已恢复选中牌组');
   };
 
   $('#btn-rematch').onclick = () => {
@@ -398,6 +488,7 @@ function onPlay() {
     const r = submitTribute(state, state.localSeat, cards[0].id);
     if (r.error) return toast(r.error);
     ui.selected = new Set();
+    clearHintMemory();
     setState(r.state);
     return;
   }
@@ -410,11 +501,13 @@ function onPlay() {
     const r = submitReturnTribute(state, state.localSeat, cards[0].id);
     if (r.error) return toast(r.error);
     ui.selected = new Set();
+    clearHintMemory();
     setState(r.state);
     return;
   }
 
   if (mode === 'online') {
+    clearHintMemory();
     net.gameAction('play', { cardIds: cards.map((c) => c.id) });
     return;
   }
@@ -422,17 +515,20 @@ function onPlay() {
   const r = playCards(state, state.localSeat, cards);
   if (r.error) return toast(r.error);
   ui.selected = new Set();
+  clearHintMemory();
   setState(r.state);
 }
 
 function onPass() {
   if (mode === 'online') {
+    clearHintMemory();
     net.gameAction('pass', {});
     return;
   }
   const r = pass(state, state.localSeat);
   if (r.error) return toast(r.error);
   ui.selected = new Set();
+  clearHintMemory();
   setState(r.state);
 }
 
@@ -512,10 +608,17 @@ window.__GUANDAN__ = {
     ui.groups = autoArrange(state.hands[state.localSeat], state.bankLevel);
     renderTable(state, ui);
   },
-  smartArrange() {
-    ui.arrangeMode = 'smart';
-    ui.groups = smartArrange(state.hands[state.localSeat], state.bankLevel);
+  arrangeSelected(cardIds) {
+    const hand = state.hands[state.localSeat] || [];
+    const selected = hand.filter((c) => cardIds.includes(c.id));
+    const base = ui.groups || defaultArrange(hand, state.bankLevel);
+    const result = arrangeSelectedCards(base, selected, state.bankLevel);
+    if (result.error) return result;
+    ui.arrangeMode = 'manual';
+    ui.groups = result.groups;
+    ui.selected = new Set();
     renderTable(state, ui);
+    return result;
   },
   resetArrange() {
     ui.arrangeMode = 'none';

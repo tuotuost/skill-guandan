@@ -15,6 +15,9 @@
   --seat-red: #e53935;
   --card-w: 52px;
   --card-h: 72px;
+  --stack-overlap-y: -14px;
+  --row-overlap-x: -12px;
+  --unsorted-overlap-x: -8px;
   --font-display: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
   --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
@@ -336,7 +339,7 @@ html, body {
 .seat-top { top: 4%; left: 50%; transform: translateX(-50%); }
 .seat-left { left: 3%; top: 38%; }
 .seat-right { right: 3%; top: 38%; }
-.seat-bottom { bottom: 2%; left: 50%; transform: translateX(-50%); width: 92%; max-width: 960px; }
+.seat-bottom { bottom: 2%; left: 50%; transform: translateX(-50%); width: 96%; max-width: 1140px; }
 
 .player-badge {
   display: flex;
@@ -477,11 +480,18 @@ html, body {
   touch-action: none;
   user-select: none;
 }
-.hand-groups.mode-smart {
-  gap: 20px;
+.hand-groups.mode-smart,
+.hand-groups.mode-auto,
+.hand-groups.mode-manual {
+  gap: 22px;
 }
 .hand-groups.mode-none {
   gap: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  justify-content: safe center;
+  width: 100%;
+  scrollbar-width: thin;
 }
 .hand-group {
   display: flex;
@@ -494,9 +504,9 @@ html, body {
   flex-direction: column;
   align-items: center;
 }
-/* Vertical stacks: readable rank strip (was -48 → too crowded) */
+/* Vertical stacks: large face strip so every rank is readable */
 .hand-group .stack .card {
-  margin-top: -32px;
+  margin-top: var(--stack-overlap-y);
 }
 .hand-group .stack .card:first-child { margin-top: 0; }
 .hand-group.row .stack {
@@ -504,16 +514,17 @@ html, body {
 }
 .hand-group.row .stack .card {
   margin-top: 0;
-  margin-left: -24px;
+  margin-left: var(--row-overlap-x);
 }
 .hand-group.row .stack .card:first-child { margin-left: 0; }
 .hand-groups.mode-none .hand-group.row .stack .card {
-  margin-left: -26px;
+  margin-left: var(--unsorted-overlap-x);
 }
-.hand-groups.mode-smart .hand-group.stack-col .stack .card {
-  margin-top: -28px;
+.hand-groups.mode-none .hand-group.row .stack .card:first-child { margin-left: 0; }
+.hand-group.stack-col .stack .card {
+  margin-top: var(--stack-overlap-y);
 }
-.hand-groups.mode-smart .hand-group.stack-col .stack .card:first-child { margin-top: 0; }
+.hand-group.stack-col .stack .card:first-child { margin-top: 0; }
 .group-label {
   font-size: 0.65rem;
   background: rgba(30, 80, 140, 0.72);
@@ -640,11 +651,14 @@ html, body {
 .status-dot.off { background: #f44336; }
 
 @media (max-width: 700px) {
-  :root { --card-w: 42px; --card-h: 60px; }
-  .hand-groups { gap: 12px; }
-  .hand-group .stack .card { margin-top: -26px; }
-  .hand-groups.mode-smart .hand-group.stack-col .stack .card { margin-top: -22px; }
-  .hand-group.row .stack .card { margin-left: -18px; }
+  :root {
+    --card-w: 42px;
+    --card-h: 60px;
+    --stack-overlap-y: -12px;
+    --row-overlap-x: -8px;
+    --unsorted-overlap-x: -6px;
+  }
+  .hand-groups { gap: 14px; }
   .seat-left, .seat-right { display: none; }
   .lobby-side { width: 48px; }
   .turn-timer { width: 38px; height: 38px; font-size: 1rem; }

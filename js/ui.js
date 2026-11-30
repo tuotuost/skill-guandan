@@ -222,8 +222,9 @@ function renderHand(container, state, ui) {
   const levelRank = state.bankLevel;
   const mode = ui.arrangeMode || 'none';
 
-  container.classList.toggle('mode-smart', mode === 'smart');
+  container.classList.toggle('mode-smart', mode === 'smart' || mode === 'manual');
   container.classList.toggle('mode-auto', mode === 'auto');
+  container.classList.toggle('mode-manual', mode === 'manual');
   container.classList.toggle('mode-none', mode === 'none');
 
   // Drop illegal selections during tribute phases
@@ -236,7 +237,8 @@ function renderHand(container, state, ui) {
 
   for (const g of groups) {
     const wrap = document.createElement('div');
-    const isStream = g.kind === 'singles' || (g.cards.length <= 2 && g.kind !== 'bomb' && g.kind !== 'level' && g.kind !== 'joker');
+    // Only the unlabeled singles stream is horizontal; pairs/combos stack vertically
+    const isStream = g.kind === 'singles' || (g.kind === 'single' && !g.label) || (g.cards.length === 1 && !g.label);
     wrap.className = 'hand-group' + (isStream ? ' row' : ' stack-col');
     if (g.kind === 'bomb') wrap.classList.add('kind-bomb');
     if (g.kind === 'consec' || g.kind === 'plate' || g.kind === 'straight' || g.kind === 'sf' || g.kind === 'fullhouse') {
