@@ -2,12 +2,15 @@
  * Guandan game state machine (local + host authority for multiplayer).
  */
 
-import { createDeck, shuffle, deal, isWild, isLevelCard, sortHand, RANKS } from './cards.js';
+import {
+  createDeck, shuffle, deal, isWild, isLevelCard, sortHand, RANKS,
+  isLegalTributeCard, isLegalReturnTributeCard,
+} from './cards.js';
 import {
   analyzeCombo, canBeat, settleHand, advanceLevel, comboLabel, COMBO,
 } from './rules.js';
 import { aiChoosePlay, aiChooseTribute, aiChooseReturnTribute } from './ai.js';
-import { autoArrange } from './arrange.js';
+import { defaultArrange } from './arrange.js';
 
 export const PHASE = {
   LOBBY: 'lobby',
@@ -80,7 +83,8 @@ export function startHand(state, { withTribute = false } = {}) {
   let s = cloneState(state);
   const deck = shuffle(createDeck());
   s.hands = deal(deck).map((h) => sortHand(h, s.bankLevel));
-  s.arranged = s.hands.map((h) => autoArrange(h, s.bankLevel));
+  // Default: unsorted layout — player chooses 一键理 / 自主理
+  s.arranged = s.hands.map((h) => defaultArrange(h, s.bankLevel));
   s.played = [[], [], [], []];
   s.finishOrder = [];
   s.finished = [false, false, false, false];
@@ -144,7 +148,7 @@ export function playCards(state, seat, cards) {
 
   // Remove from hand
   s.hands[seat] = hand.filter((c) => !ids.has(c.id));
-  s.arranged[seat] = autoArrange(s.hands[seat], s.bankLevel);
+  s.arranged[seat] = defaultArrange(s.hands[seat], s.bankLevel);
   s.played = [[], [], [], []];
   s.played[seat] = selected;
   s.lastCombo = combo;
@@ -277,12 +281,15 @@ export function submitTribute(state, fromSeat, cardId) {
   if (!step) return { state: s, error: '无需进贡' };
   const card = s.hands[fromSeat].find((c) => c.id === cardId);
   if (!card) return { state: s, error: '无此牌' };
+  if (!isLegalTributeCard(card, s.hands[fromSeat], s.bankLevel)) {
+    return { state: s, error: '进贡须出最大的牌' };
+  }
 
   s.hands[fromSeat] = s.hands[fromSeat].filter((c) => c.id !== cardId);
   s.hands[step.to] = sortHand([...s.hands[step.to], card], s.bankLevel);
   step.card = card;
-  s.arranged[fromSeat] = autoArrange(s.hands[fromSeat], s.bankLevel);
-  s.arranged[step.to] = autoArrange(s.hands[step.to], s.bankLevel);
+  s.arranged[fromSeat] = defaultArrange(s.hands[fromSeat], s.bankLevel);
+  s.arranged[step.to] = defaultArrange(s.hands[step.to], s.bankLevel);
 
   if (s.tributeState.steps.every((t) => t.card)) {
     s.phase = PHASE.RETURN_TRIBUTE;
@@ -303,12 +310,15 @@ export function submitReturnTribute(state, fromSeat, cardId) {
   if (!step) return { state: s, error: '无需还贡' };
   const card = s.hands[fromSeat].find((c) => c.id === cardId);
   if (!card) return { state: s, error: '无此牌' };
+  if (!isLegalReturnTributeCard(card)) {
+    return { state: s, error: '还贡只能还3–10点的牌' };
+  }
 
   s.hands[fromSeat] = s.hands[fromSeat].filter((c) => c.id !== cardId);
   s.hands[step.to] = sortHand([...s.hands[step.to], card], s.bankLevel);
   step.card = card;
-  s.arranged[fromSeat] = autoArrange(s.hands[fromSeat], s.bankLevel);
-  s.arranged[step.to] = autoArrange(s.hands[step.to], s.bankLevel);
+  s.arranged[fromSeat] = defaultArrange(s.hands[fromSeat], s.bankLevel);
+  s.arranged[step.to] = defaultArrange(s.hands[step.to], s.bankLevel);
 
   if (s.tributeState.returnSteps.every((t) => t.card)) {
     s.phase = PHASE.PLAY;
@@ -394,4 +404,4 @@ export function publicState(state, viewerSeat) {
   return s;
 }
 
-export { comboLabel, analyzeCombo, canBeat, autoArrange, isWild, isLevelCard };
+export { comboLabel, analyzeCombo, canBeat, defaultArrange, isWild, isLevelCard };

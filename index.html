@@ -118,8 +118,12 @@
           </div>
           <div class="hand-area">
             <div class="action-bar">
-              <button class="btn btn-blue btn-lg" id="btn-play">出牌</button>
               <button class="btn btn-ghost btn-lg" id="btn-pass">不出</button>
+              <button class="btn btn-blue btn-lg" id="btn-hint">提示</button>
+              <div class="turn-timer hidden" id="turn-timer" aria-live="polite">
+                <span class="turn-timer-num" id="turn-timer-num">15</span>
+              </div>
+              <button class="btn btn-primary btn-lg" id="btn-play">出牌</button>
             </div>
             <div class="hand-groups" id="hand-groups"></div>
             <div class="tool-bar">

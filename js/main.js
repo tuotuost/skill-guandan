@@ -5,31 +5,42 @@
 import {
   createInitialState, addPlayer, addAI, fillAI, startHand, playCards, pass,
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
-  dissolveToLobby, PHASE, teamOf, cloneState,
+  dissolveToLobby, PHASE,
 } from './game.js';
-import { analyzeCombo, canBeat } from './rules.js';
-import { autoArrange } from './arrange.js';
+import { autoArrange, smartArrange, defaultArrange, arrangeByMode } from './arrange.js';
+import { aiChoosePlay } from './ai.js';
 import {
   showScreen, renderLobby, renderRoomWait, renderTable, toast, bindHandSelection,
   getSelectedCards, $,
 } from './ui.js';
 import { NetClient, defaultWsUrl } from './network.js';
 
+const TURN_SECONDS = 15;
+
 const net = new NetClient();
 let state = createInitialState();
 let mode = 'local'; // 'local' | 'online'
 let rooms = [];
 let aiTimer = null;
+let turnTimerId = null;
+let turnEndsAt = 0;
+let turnSeatKey = null; // `${handId}-${seat}` to restart timer once per turn
 
 const ui = {
   selected: new Set(),
   groups: null,
-  arrangeMode: 'auto', // auto | manual
+  arrangeMode: 'none', // none | auto | smart
   manualSpecs: [],
+  turnSecondsLeft: null,
 };
 
 function playerName() {
   return $('#player-name')?.value?.trim() || net.playerName;
+}
+
+function syncGroupsFromHand() {
+  const hand = state.hands?.[state.localSeat] || [];
+  ui.groups = arrangeByMode(hand, state.bankLevel, ui.arrangeMode);
 }
 
 function refreshLobby() {
@@ -39,38 +50,154 @@ function refreshLobby() {
 
 function refresh() {
   if (state.phase === PHASE.LOBBY && !state.roomId) {
+    clearTurnTimer();
     refreshLobby();
     return;
   }
-  if (state.phase === PHASE.LOBBY || (state.roomId && state.phase === PHASE.LOBBY)) {
-    // waiting in room — we use a pseudo phase: seats filled but not started
-  }
   if (state.roomId && state.phase === PHASE.LOBBY) {
+    clearTurnTimer();
     renderRoomWait(state);
     return;
   }
   if ([PHASE.DEALING, PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE, PHASE.PLAY, PHASE.SETTLE].includes(state.phase)) {
-    if (!ui.groups) ui.groups = state.arranged[state.localSeat];
+    if (!ui.groups) syncGroupsFromHand();
     renderTable(state, ui);
     scheduleAI();
+    scheduleHumanTurnTimer();
     return;
   }
   if (state.roomId) {
+    clearTurnTimer();
     renderRoomWait(state);
   }
 }
 
 function setState(next) {
+  const prevHandLen = state.hands?.[state.localSeat]?.length;
+  const prevSeat = state.currentSeat;
   state = next;
-  if (state.phase === PHASE.PLAY || state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
-    ui.groups = state.arranged[state.localSeat];
+  if ([PHASE.PLAY, PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE, PHASE.DEALING].includes(state.phase)) {
+    const handLen = state.hands?.[state.localSeat]?.length;
+    // Re-apply player's arrange mode when hand composition changes (not force unsorted)
+    if (handLen !== prevHandLen || prevSeat !== state.currentSeat || !ui.groups) {
+      syncGroupsFromHand();
+    } else {
+      // Filter out cards no longer in hand (safety)
+      const ids = new Set((state.hands[state.localSeat] || []).map((c) => c.id));
+      ui.groups = (ui.groups || [])
+        .map((g) => ({ ...g, cards: g.cards.filter((c) => ids.has(c.id)) }))
+        .filter((g) => g.cards.length);
+      if (!ui.groups.length) syncGroupsFromHand();
+    }
   }
   refresh();
 }
 
+function clearTurnTimer() {
+  if (turnTimerId) {
+    clearInterval(turnTimerId);
+    turnTimerId = null;
+  }
+  turnEndsAt = 0;
+  turnSeatKey = null;
+  ui.turnSecondsLeft = null;
+  const el = $('#turn-timer');
+  if (el) el.classList.add('hidden');
+}
+
+function scheduleHumanTurnTimer() {
+  const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
+  const seat = state.seats[state.localSeat];
+  if (!isMine || seat?.isAI) {
+    clearTurnTimer();
+    updateTimerDom(null);
+    return;
+  }
+
+  const key = `${state.history?.length || 0}-${state.currentSeat}-${state.hands[state.localSeat]?.length}`;
+  if (turnSeatKey === key && turnTimerId) {
+    // keep running
+    return;
+  }
+
+  clearTurnTimer();
+  turnSeatKey = key;
+  turnEndsAt = Date.now() + TURN_SECONDS * 1000;
+  ui.turnSecondsLeft = TURN_SECONDS;
+  updateTimerDom(TURN_SECONDS);
+
+  turnTimerId = setInterval(() => {
+    const left = Math.max(0, Math.ceil((turnEndsAt - Date.now()) / 1000));
+    ui.turnSecondsLeft = left;
+    updateTimerDom(left);
+    if (left <= 0) {
+      clearTurnTimer();
+      autoPlayOnTimeout();
+    }
+  }, 200);
+}
+
+function updateTimerDom(seconds) {
+  const wrap = $('#turn-timer');
+  const num = $('#turn-timer-num');
+  if (!wrap || !num) return;
+  if (seconds == null) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  num.textContent = String(seconds);
+  wrap.classList.toggle('urgent', seconds <= 5);
+}
+
+function autoPlayOnTimeout() {
+  if (state.phase !== PHASE.PLAY || state.currentSeat !== state.localSeat) return;
+  const prev = state.lastCombo && state.lastComboSeat !== state.localSeat ? state.lastCombo : null;
+  const choice = aiChoosePlay(state.hands[state.localSeat], prev, state.bankLevel);
+  toast(choice.action === 'pass' ? '超时，自动不出' : '超时，自动出牌');
+  if (mode === 'online') {
+    if (choice.action === 'pass') net.gameAction('pass', {});
+    else net.gameAction('play', { cardIds: choice.cards.map((c) => c.id) });
+    return;
+  }
+  if (choice.action === 'pass') {
+    const r = pass(state, state.localSeat);
+    if (!r.error) {
+      ui.selected = new Set();
+      setState(r.state);
+    }
+  } else {
+    const r = playCards(state, state.localSeat, choice.cards);
+    if (!r.error) {
+      ui.selected = new Set();
+      setState(r.state);
+    }
+  }
+}
+
+function applyHint() {
+  if (state.phase !== PHASE.PLAY || state.currentSeat !== state.localSeat) {
+    toast('未轮到你出牌');
+    return;
+  }
+  const prev = state.lastCombo && state.lastComboSeat !== state.localSeat ? state.lastCombo : null;
+  const choice = aiChoosePlay(state.hands[state.localSeat], prev, state.bankLevel);
+  if (choice.action === 'pass') {
+    ui.selected = new Set();
+    renderTable(state, ui);
+    updateTimerDom(ui.turnSecondsLeft);
+    toast('没有可压的牌，建议不出');
+    return;
+  }
+  ui.selected = new Set(choice.cards.map((c) => c.id));
+  renderTable(state, ui);
+  updateTimerDom(ui.turnSecondsLeft);
+  toast('已选中提示牌型');
+}
+
 function scheduleAI() {
   clearTimeout(aiTimer);
-  if (mode === 'online') return; // server drives AI
+  if (mode === 'online') return;
   if (state.phase === PHASE.SETTLE || state.phase === PHASE.LOBBY) return;
 
   if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
@@ -108,12 +235,12 @@ function createLocalRoom() {
   mode = 'local';
   ui.selected = new Set();
   ui.groups = null;
+  ui.arrangeMode = 'none';
   setState(s);
   toast(`房间 ${id} 已创建`);
 }
 
 function joinLocalByCode(code) {
-  // Solo: joining means create that room id if we're only local demo
   toast('单机模式：请创建房间并加人机。联机请启动 server。');
   if (!net.connected) return;
   net.joinRoom(code);
@@ -181,12 +308,14 @@ function wire() {
     let s = fillAI(state);
     s = startHand(s);
     ui.selected = new Set();
+    ui.arrangeMode = 'none';
     ui.groups = null;
     setState(s);
   };
 
   $('#btn-leave-room').onclick = () => {
     if (mode === 'online') net.leaveRoom();
+    clearTurnTimer();
     setState(dissolveToLobby(state));
     mode = 'local';
     refreshLobby();
@@ -194,48 +323,37 @@ function wire() {
 
   $('#btn-play').onclick = () => onPlay();
   $('#btn-pass').onclick = () => onPass();
+  $('#btn-hint').onclick = () => applyHint();
+
   $('#btn-arrange').onclick = () => {
     ui.arrangeMode = 'auto';
     ui.groups = autoArrange(state.hands[state.localSeat], state.bankLevel);
     ui.selected = new Set();
     renderTable(state, ui);
+    updateTimerDom(ui.turnSecondsLeft);
     toast('一键理牌完成');
   };
+
   $('#btn-manual-arrange').onclick = () => {
-    // Group current selection into a manual bucket
-    const cards = getSelectedCards(state, ui);
-    if (cards.length < 1) {
-      toast('先选中要归组的牌');
-      return;
-    }
-    const restIds = new Set(cards.map((c) => c.id));
-    // Rebuild groups: selected as one group, others stay
-    const flat = state.hands[state.localSeat];
-    const selectedGroup = { id: `g-${Date.now()}`, label: '自选', cardIds: cards.map((c) => c.id) };
-    const otherIds = flat.filter((c) => !restIds.has(c.id)).map((c) => c.id);
-    // Keep existing manual groups minus selected
-    ui.manualSpecs = (ui.manualSpecs || [])
-      .map((g) => ({ ...g, cardIds: g.cardIds.filter((id) => !restIds.has(id)) }))
-      .filter((g) => g.cardIds.length);
-    ui.manualSpecs.push(selectedGroup);
-    if (otherIds.length) {
-      // leftover as free
-    }
-    ui.groups = (() => {
-      const specs = [...ui.manualSpecs];
-      const used = new Set(specs.flatMap((g) => g.cardIds));
-      const leftover = flat.filter((c) => !used.has(c.id)).map((c) => c.id);
-      if (leftover.length) specs.push({ id: 'rest', label: '', cardIds: leftover });
-      return regroupFromSpecs(flat, specs, state.bankLevel);
-    })();
+    // 自主理: smart commercial layout (bombs left, combos right)
+    ui.arrangeMode = 'smart';
+    ui.groups = smartArrange(state.hands[state.localSeat], state.bankLevel);
     ui.selected = new Set();
-    ui.arrangeMode = 'manual';
+    ui.manualSpecs = [];
     renderTable(state, ui);
-    toast('已归入自选分组');
+    updateTimerDom(ui.turnSecondsLeft);
+    toast('自主理牌完成');
   };
+
+  // 恢复: fully cancel arrange → default unsorted
   $('#btn-reset-sel').onclick = () => {
+    ui.arrangeMode = 'none';
+    ui.manualSpecs = [];
     ui.selected = new Set();
+    ui.groups = defaultArrange(state.hands[state.localSeat], state.bankLevel);
     renderTable(state, ui);
+    updateTimerDom(ui.turnSecondsLeft);
+    toast('已恢复未理牌');
   };
 
   $('#btn-rematch').onclick = () => {
@@ -244,31 +362,27 @@ function wire() {
       return;
     }
     ui.selected = new Set();
+    ui.arrangeMode = 'none';
     ui.groups = null;
     setState(rematchSameRoom(state));
   };
 
   $('#btn-dissolve').onclick = () => {
     if (mode === 'online') net.dissolve();
+    clearTurnTimer();
     setState(dissolveToLobby(state));
     mode = 'local';
     refreshLobby();
     toast('房间已解散');
   };
 
-  bindHandSelection(ui, () => {});
+  bindHandSelection(ui, () => {
+    // selection changed via click/drag — keep timer visible
+    updateTimerDom(ui.turnSecondsLeft);
+  });
 
   const nameInput = $('#player-name');
   if (nameInput && !nameInput.value) nameInput.value = net.playerName;
-}
-
-function regroupFromSpecs(hand, specs, levelRank) {
-  const byId = Object.fromEntries(hand.map((c) => [c.id, c]));
-  return specs.map((sp) => ({
-    label: sp.label,
-    kind: 'manual',
-    cards: sp.cardIds.map((id) => byId[id]).filter(Boolean),
-  })).filter((g) => g.cards.length);
 }
 
 function onPlay() {
@@ -276,7 +390,7 @@ function onPlay() {
   if (!cards.length) return toast('请选择牌');
 
   if (state.phase === PHASE.TRIBUTE) {
-    if (cards.length !== 1) return toast('进贡请选一张');
+    if (cards.length !== 1) return toast('进贡请选一张最大的牌');
     if (mode === 'online') {
       net.gameAction('tribute', { cardId: cards[0].id });
       return;
@@ -288,7 +402,7 @@ function onPlay() {
     return;
   }
   if (state.phase === PHASE.RETURN_TRIBUTE) {
-    if (cards.length !== 1) return toast('还贡请选一张');
+    if (cards.length !== 1) return toast('还贡请选一张3–10点的牌');
     if (mode === 'online') {
       net.gameAction('return_tribute', { cardId: cards[0].id });
       return;
@@ -334,22 +448,26 @@ function wireNet() {
     mode = 'online';
     state = msg.state;
     state.localSeat = msg.localSeat ?? state.localSeat;
-    ui.groups = state.arranged?.[state.localSeat] || null;
+    ui.arrangeMode = 'none';
+    syncGroupsFromHand();
     ui.selected = new Set();
     refresh();
   });
 
   net.on('game_state', (msg) => {
     mode = 'online';
+    const prevLen = state.hands?.[state.localSeat]?.length;
     state = msg.state;
     state.localSeat = msg.localSeat ?? state.localSeat;
-    ui.groups = state.arranged?.[state.localSeat] || ui.groups;
+    const handLen = state.hands?.[state.localSeat]?.length;
+    if (handLen !== prevLen || !ui.groups) syncGroupsFromHand();
     refresh();
   });
 
   net.on('error', (msg) => toast(msg.message || '错误'));
 
   net.on('left', () => {
+    clearTurnTimer();
     setState(dissolveToLobby(state));
     mode = 'local';
     refreshLobby();
@@ -384,23 +502,33 @@ async function boot() {
 
 boot();
 
-// Test / screenshot hook — drive local AI+human loop to settlement
+// Test / screenshot hook
 window.__GUANDAN__ = {
   getState: () => state,
   getMode: () => mode,
+  getUi: () => ui,
   arrange() {
+    ui.arrangeMode = 'auto';
     ui.groups = autoArrange(state.hands[state.localSeat], state.bankLevel);
     renderTable(state, ui);
   },
-  /** Run until settlement (local mode). Human seat auto-plays via AI helper. */
+  smartArrange() {
+    ui.arrangeMode = 'smart';
+    ui.groups = smartArrange(state.hands[state.localSeat], state.bankLevel);
+    renderTable(state, ui);
+  },
+  resetArrange() {
+    ui.arrangeMode = 'none';
+    ui.groups = defaultArrange(state.hands[state.localSeat], state.bankLevel);
+    renderTable(state, ui);
+  },
   async playToSettle(maxSteps = 400) {
-    const { aiChoosePlay } = await import('./ai.js');
     clearTimeout(aiTimer);
+    clearTurnTimer();
     let steps = 0;
     while (steps++ < maxSteps && state.phase !== PHASE.SETTLE) {
       if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
         setState(runAITribute(state));
-        // human tribute if still needed
         if (state.phase === PHASE.TRIBUTE) {
           const step = state.tributeState.steps.find((t) => t.from === state.localSeat && !t.card);
           if (step) {

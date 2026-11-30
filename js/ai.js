@@ -3,7 +3,10 @@
  */
 
 import { analyzeCombo, canBeat, findBeatingPlays, COMBO } from './rules.js';
-import { isWild, isLevelCard, RANK_VALUE } from './cards.js';
+import {
+  isWild, RANK_VALUE,
+  legalTributeCards, legalReturnTributeCards, tributeStrength,
+} from './cards.js';
 
 export function aiChoosePlay(hand, prevCombo, levelRank) {
   if (!hand.length) return { action: 'pass' };
@@ -88,22 +91,20 @@ function findLeadingPlays(hand, levelRank) {
   return results;
 }
 
-/** Tribute: give highest non-wild card (prefer jokers / high ranks). */
+/** Tribute: must give one of the highest legal cards. */
 export function aiChooseTribute(hand, levelRank) {
-  const sorted = hand.slice().sort((a, b) => tributeValue(b, levelRank) - tributeValue(a, levelRank));
-  return sorted[0];
+  const legal = legalTributeCards(hand, levelRank);
+  const pool = legal.length ? legal : hand;
+  return pool.slice().sort((a, b) => tributeStrength(b, levelRank) - tributeStrength(a, levelRank))[0];
 }
 
-function tributeValue(c, levelRank) {
-  if (c.suit === 'BJ') return 1000;
-  if (c.suit === 'SJ') return 900;
-  if (isWild(c, levelRank)) return 50;
-  if (isLevelCard(c, levelRank)) return 100 + RANK_VALUE[c.rank];
-  return RANK_VALUE[c.rank] ?? 0;
-}
-
-/** Return tribute: give a low card back. */
+/** Return tribute: lowest among legal 3–10 cards. */
 export function aiChooseReturnTribute(hand, levelRank) {
-  const sorted = hand.slice().sort((a, b) => tributeValue(a, levelRank) - tributeValue(b, levelRank));
-  return sorted[0];
+  const legal = legalReturnTributeCards(hand);
+  const pool = legal.length ? legal : hand;
+  return pool.slice().sort((a, b) => {
+    const va = RANK_VALUE[a.rank] ?? 99;
+    const vb = RANK_VALUE[b.rank] ?? 99;
+    return va - vb || tributeStrength(a, levelRank) - tributeStrength(b, levelRank);
+  })[0];
 }

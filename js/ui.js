@@ -2,9 +2,11 @@
  * DOM rendering for lobby, room, table, settlement.
  */
 
-import { SUIT_SYMBOL, SUIT_COLOR, displayRank, isWild, isLevelCard } from './cards.js';
-import { levelView, seatName, teamOf, PHASE, comboLabel } from './game.js';
-import { autoArrange, regroupManual } from './arrange.js';
+import {
+  SUIT_SYMBOL, SUIT_COLOR, displayRank, isWild, isLevelCard,
+  isLegalTributeCard, isLegalReturnTributeCard,
+} from './cards.js';
+import { levelView, seatName, teamOf, PHASE } from './game.js';
 
 export function $(sel, root = document) { return root.querySelector(sel); }
 export function $all(sel, root = document) { return [...root.querySelectorAll(sel)]; }
@@ -23,11 +25,14 @@ export function toast(msg) {
   setTimeout(() => t.remove(), 2000);
 }
 
-export function renderCard(card, { tiny = false, selectable = false, selected = false, levelRank = '2' } = {}) {
+export function renderCard(card, {
+  tiny = false, selectable = false, selected = false, disabled = false, levelRank = '2',
+} = {}) {
   const el = document.createElement('div');
   el.className = 'card';
   if (tiny) el.classList.add('tiny');
   if (selected) el.classList.add('selected');
+  if (disabled) el.classList.add('disabled');
   if (card.hidden) {
     el.classList.add('back');
     return el;
@@ -45,7 +50,8 @@ export function renderCard(card, { tiny = false, selectable = false, selected = 
     }
   }
   el.dataset.id = card.id;
-  if (selectable) el.dataset.selectable = '1';
+  if (selectable && !disabled) el.dataset.selectable = '1';
+  if (disabled) el.dataset.disabled = '1';
   return el;
 }
 
@@ -99,12 +105,6 @@ export function renderRoomWait(state) {
   $('#btn-add-ai').disabled = filled >= 4;
 }
 
-function seatPos(localSeat, absoluteSeat) {
-  // Map absolute seat to UI position relative to local (bottom)
-  const rel = (absoluteSeat - localSeat + 4) % 4;
-  return ['bottom', 'right', 'top', 'left'][rel];
-}
-
 export function renderTable(state, ui) {
   showScreen('table');
   const lv = levelView(state);
@@ -113,7 +113,6 @@ export function renderTable(state, ui) {
   $('#goal-text').textContent = `目标 过${state.goal} · 打${lv.bank}`;
 
   const felt = $('#felt');
-  // Clear dynamic seats except structure
   $all('.seat', felt).forEach((el) => {
     const pos = el.dataset.pos;
     const absSeat = (state.localSeat + { bottom: 0, right: 1, top: 2, left: 3 }[pos]) % 4;
@@ -122,31 +121,44 @@ export function renderTable(state, ui) {
 
   $('#center-msg').textContent = state.message || '';
 
-  // Action buttons
   const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
   const canPass = isMine && !!state.lastCombo;
   $('#btn-play').disabled = !isMine;
   $('#btn-pass').disabled = !canPass;
+  $('#btn-hint').disabled = !isMine;
   $('#btn-play').classList.toggle('hidden', !isMine && state.phase === PHASE.PLAY);
   $('#btn-pass').classList.toggle('hidden', !isMine);
+  $('#btn-hint').classList.toggle('hidden', !isMine);
 
-  // Tribute UI
+  const timer = $('#turn-timer');
+  if (timer) {
+    if (isMine && ui.turnSecondsLeft != null) {
+      timer.classList.remove('hidden');
+      const num = $('#turn-timer-num');
+      if (num) num.textContent = String(ui.turnSecondsLeft);
+      timer.classList.toggle('urgent', ui.turnSecondsLeft <= 5);
+    } else if (!isMine) {
+      timer.classList.add('hidden');
+    }
+  }
+
   const tributeHint = $('#tribute-hint');
   if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
     tributeHint.classList.remove('hidden');
     tributeHint.textContent = state.phase === PHASE.TRIBUTE
-      ? '请选择一张牌进贡'
-      : '请选择一张牌还贡';
+      ? '进贡：只能选最大的牌'
+      : '还贡：只能还3–10点的牌';
     $('#btn-play').textContent = state.phase === PHASE.TRIBUTE ? '进贡' : '还贡';
     $('#btn-play').disabled = false;
     $('#btn-play').classList.remove('hidden');
     $('#btn-pass').classList.add('hidden');
+    $('#btn-hint').classList.add('hidden');
+    timer?.classList.add('hidden');
   } else {
     tributeHint.classList.add('hidden');
     $('#btn-play').textContent = '出牌';
   }
 
-  // Settlement
   const settle = $('#settle-overlay');
   if (state.phase === PHASE.SETTLE && state.settlement) {
     settle.classList.remove('hidden');
@@ -175,7 +187,6 @@ function renderSeat(el, state, seat, pos, ui) {
   played.innerHTML = '';
   const cards = state.played[seat] || [];
   if (state.phase === PHASE.PLAY && state.currentSeat !== seat && cards.length === 0) {
-    // check last history for pass
     const last = [...state.history].reverse().find((h) => h.seat === seat);
     if (last?.action === 'pass' && state.lastCombo) {
       const flag = document.createElement('div');
@@ -193,21 +204,52 @@ function renderSeat(el, state, seat, pos, ui) {
   }
 }
 
+function cardSelectable(card, state) {
+  const hand = state.hands[state.localSeat] || [];
+  if (state.phase === PHASE.TRIBUTE) {
+    return isLegalTributeCard(card, hand, state.bankLevel);
+  }
+  if (state.phase === PHASE.RETURN_TRIBUTE) {
+    return isLegalReturnTributeCard(card);
+  }
+  return true;
+}
+
 function renderHand(container, state, ui) {
   container.innerHTML = '';
   const groups = ui.groups || state.arranged[state.localSeat] || [];
   const selected = ui.selected || new Set();
   const levelRank = state.bankLevel;
+  const mode = ui.arrangeMode || 'none';
+
+  container.classList.toggle('mode-smart', mode === 'smart');
+  container.classList.toggle('mode-auto', mode === 'auto');
+  container.classList.toggle('mode-none', mode === 'none');
+
+  // Drop illegal selections during tribute phases
+  if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
+    for (const id of [...selected]) {
+      const card = (state.hands[state.localSeat] || []).find((c) => c.id === id);
+      if (!card || !cardSelectable(card, state)) selected.delete(id);
+    }
+  }
 
   for (const g of groups) {
     const wrap = document.createElement('div');
-    wrap.className = 'hand-group' + (g.kind === 'singles' || g.cards.length <= 2 ? ' row' : '');
+    const isStream = g.kind === 'singles' || (g.cards.length <= 2 && g.kind !== 'bomb' && g.kind !== 'level' && g.kind !== 'joker');
+    wrap.className = 'hand-group' + (isStream ? ' row' : ' stack-col');
+    if (g.kind === 'bomb') wrap.classList.add('kind-bomb');
+    if (g.kind === 'consec' || g.kind === 'plate' || g.kind === 'straight' || g.kind === 'sf' || g.kind === 'fullhouse') {
+      wrap.classList.add('kind-combo');
+    }
     const stack = document.createElement('div');
     stack.className = 'stack';
     for (const c of g.cards) {
+      const ok = cardSelectable(c, state);
       stack.appendChild(renderCard(c, {
-        selectable: true,
+        selectable: ok,
         selected: selected.has(c.id),
+        disabled: !ok,
         levelRank,
       }));
     }
@@ -236,9 +278,75 @@ function renderSettlement(state) {
   $('#settle-rows').innerHTML = rows;
 }
 
+/**
+ * Click toggle + pointer drag/swipe multi-select across hand cards.
+ */
 export function bindHandSelection(ui, onChange) {
   const area = $('#hand-groups');
+  let dragging = false;
+  let dragMode = null; // 'add' | 'remove'
+  let suppressClick = false;
+  const touched = new Set();
+
+  const cardFromPoint = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    return el?.closest?.('.card[data-selectable]') || null;
+  };
+
+  const applyCard = (card) => {
+    if (!card || card.dataset.disabled === '1') return;
+    const id = card.dataset.id;
+    if (!id || touched.has(id)) return;
+    touched.add(id);
+    if (dragMode === 'add') {
+      ui.selected.add(id);
+      card.classList.add('selected');
+    } else if (dragMode === 'remove') {
+      ui.selected.delete(id);
+      card.classList.remove('selected');
+    }
+    onChange?.();
+  };
+
+  area.onpointerdown = (e) => {
+    const card = e.target.closest('.card[data-selectable]');
+    if (!card) return;
+    e.preventDefault();
+    dragging = true;
+    suppressClick = true;
+    touched.clear();
+    const id = card.dataset.id;
+    const wasSelected = ui.selected.has(id);
+    dragMode = wasSelected ? 'remove' : 'add';
+    area.setPointerCapture?.(e.pointerId);
+    applyCard(card);
+  };
+
+  area.onpointermove = (e) => {
+    if (!dragging) return;
+    applyCard(cardFromPoint(e.clientX, e.clientY));
+  };
+
+  const endDrag = () => {
+    dragging = false;
+    dragMode = null;
+    touched.clear();
+  };
+
+  area.onpointerup = endDrag;
+  area.onpointercancel = endDrag;
+  area.onpointerleave = (e) => {
+    if (dragging && e.buttons === 0) endDrag();
+  };
+
+  // Suppress the click that follows pointerup (avoids double toggle)
   area.onclick = (e) => {
+    if (suppressClick) {
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const card = e.target.closest('.card[data-selectable]');
     if (!card) return;
     const id = card.dataset.id;

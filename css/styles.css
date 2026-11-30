@@ -439,6 +439,12 @@ html, body {
   box-shadow: 0 6px 12px rgba(0,0,0,0.35);
   outline: 2px solid var(--orange);
 }
+.card.disabled {
+  opacity: 0.38;
+  filter: grayscale(0.35);
+  cursor: not-allowed;
+  pointer-events: none;
+}
 .card.tiny {
   width: 36px; height: 50px;
   font-size: 0.7rem;
@@ -464,24 +470,33 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 10px;
+  gap: 18px;
   flex-wrap: wrap;
   max-width: 100%;
-  padding: 4px;
+  padding: 8px 4px 4px;
+  touch-action: none;
+  user-select: none;
+}
+.hand-groups.mode-smart {
+  gap: 20px;
+}
+.hand-groups.mode-none {
+  gap: 0;
 }
 .hand-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 .hand-group .stack {
   display: flex;
   flex-direction: column;
   align-items: center;
 }
+/* Vertical stacks: readable rank strip (was -48 → too crowded) */
 .hand-group .stack .card {
-  margin-top: -48px;
+  margin-top: -32px;
 }
 .hand-group .stack .card:first-child { margin-top: 0; }
 .hand-group.row .stack {
@@ -489,25 +504,64 @@ html, body {
 }
 .hand-group.row .stack .card {
   margin-top: 0;
-  margin-left: -28px;
+  margin-left: -24px;
 }
 .hand-group.row .stack .card:first-child { margin-left: 0; }
+.hand-groups.mode-none .hand-group.row .stack .card {
+  margin-left: -26px;
+}
+.hand-groups.mode-smart .hand-group.stack-col .stack .card {
+  margin-top: -28px;
+}
+.hand-groups.mode-smart .hand-group.stack-col .stack .card:first-child { margin-top: 0; }
 .group-label {
   font-size: 0.65rem;
-  background: rgba(0,0,0,0.45);
+  background: rgba(30, 80, 140, 0.72);
   padding: 2px 8px;
   border-radius: 4px;
-  color: #ddd;
+  color: #e8f0ff;
   margin-top: 2px;
+  white-space: nowrap;
+}
+.hand-group.kind-bomb .group-label {
+  background: rgba(180, 60, 40, 0.75);
+}
+.hand-group.kind-combo .group-label {
+  background: rgba(20, 100, 90, 0.75);
 }
 
 .action-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
-  min-height: 44px;
+  min-height: 48px;
+}
+.turn-timer {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffe082, #f0a020 70%, #c47a00);
+  border: 2px solid #fff3c4;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: #3a2200;
+  flex-shrink: 0;
+}
+.turn-timer.urgent {
+  background: radial-gradient(circle at 40% 35%, #ffcdd2, #e53935 70%, #b71c1c);
+  border-color: #ffcdd2;
+  color: #fff;
+  animation: timerPulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes timerPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
 }
 .tool-bar {
   display: flex;
@@ -587,8 +641,11 @@ html, body {
 
 @media (max-width: 700px) {
   :root { --card-w: 42px; --card-h: 60px; }
-  .hand-group .stack .card { margin-top: -40px; }
-  .hand-group.row .stack .card { margin-left: -22px; }
+  .hand-groups { gap: 12px; }
+  .hand-group .stack .card { margin-top: -26px; }
+  .hand-groups.mode-smart .hand-group.stack-col .stack .card { margin-top: -22px; }
+  .hand-group.row .stack .card { margin-left: -18px; }
   .seat-left, .seat-right { display: none; }
   .lobby-side { width: 48px; }
+  .turn-timer { width: 38px; height: 38px; font-size: 1rem; }
 }
