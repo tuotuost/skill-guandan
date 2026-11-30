@@ -29,6 +29,27 @@ export function spawnRank(rank) {
   return spawnCard(rank, suit);
 }
 
+/** Ranks that appear exactly twice in hand (natural non-joker cards). */
+export function findExactPairRanks(hand) {
+  const counts = {};
+  for (const c of hand || []) {
+    if (c.isJoker || c.suit === 'BJ' || c.suit === 'SJ') continue;
+    if (!c.rank) continue;
+    counts[c.rank] = (counts[c.rank] || 0) + 1;
+  }
+  return Object.keys(counts).filter((r) => counts[r] === 2);
+}
+
+/** Spawn one card of `rank`, preferring a suit not already held. */
+export function spawnMatchingRank(hand, rank) {
+  const held = new Set(
+    (hand || []).filter((c) => c.rank === rank && !c.isJoker).map((c) => c.suit),
+  );
+  const free = SUITS.filter((s) => !held.has(s));
+  const suit = (free.length ? free : SUITS)[Math.floor(Math.random() * (free.length || SUITS.length))];
+  return spawnCard(rank, suit);
+}
+
 export function emptySkillsState() {
   return {
     offered: [[], [], [], []],
@@ -289,24 +310,19 @@ export function afterPlaySkills(state, actorSeat, combo, playedCards) {
     }
   }
 
-  // fullhouse → rush refill (spawn to 3)
+  // fullhouse → rush: extend a random pair in hand to three-of-a-kind
   if (isFullhouse) {
     for (let seat = 0; seat < 4; seat++) {
       const inst = s.skills.instances[seat];
       const sk = findSkill(inst, 'rush_refill');
       if (!sk) continue;
-      const need = 3 - (s.hands[seat]?.length || 0);
-      if (need <= 0) continue;
-      const gained = [];
-      for (let i = 0; i < need; i++) {
-        // spawn mid ranks for playability
-        const ranks = ['3', '4', '5', '6', '7', '8', '9', '10'];
-        const card = spawnRank(ranks[Math.floor(Math.random() * ranks.length)]);
-        giveCard(s, seat, card);
-        gained.push(cardLabel(card));
-      }
+      const pairRanks = findExactPairRanks(s.hands[seat] || []);
+      if (!pairRanks.length) continue; // no pair → no trigger, no consume
+      const rank = pairRanks[Math.floor(Math.random() * pairRanks.length)];
+      const card = spawnMatchingRank(s.hands[seat], rank);
+      giveCard(s, seat, card);
       consumeUse(sk);
-      addBanner(s, `${seatLabel(s, seat)} 使用【${sk.name}】获得 ${gained.join('、')}`);
+      addBanner(s, `${seatLabel(s, seat)} 使用【${sk.name}】获得 ${cardLabel(card)}（${rank} 对→三张）`);
     }
   }
 

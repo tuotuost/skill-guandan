@@ -127,7 +127,7 @@ export const SKILL_GROUPS = [
       {
         id: 'G05a',
         name: '快冲',
-        text: '任意人出三带二时，若你手牌不足 3 张，直接生成牌补至 3 张（不抽弃牌/牌库）。限 3 次。',
+        text: '任意人出三带二时，若你手中有对子，随机选一对并生成同点牌，将该对补成三张（如手牌 AA22 可能变成 AAA 或 222）。无对子则不触发、不耗次。限 3 次。',
         type: 'passive',
         uses: 3,
         key: 'rush_refill',

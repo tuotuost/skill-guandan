@@ -45,6 +45,7 @@ const ui = {
   skillDraft: {},
   lastBannerId: null,
   bannerShownAt: 0,
+  bannerHideTimer: null,
 };
 
 let skillPickTimerId = null;

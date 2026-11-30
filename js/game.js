@@ -187,7 +187,9 @@ export function playCards(state, seat, cards) {
   // Skill layer (passives / prompts) — before finish check so spawned cards can save you
   const skillRes = afterPlaySkills(s, seat, combo, selected);
   s = skillRes.state;
-  s.arranged[seat] = defaultArrange(s.hands[seat], s.bankLevel);
+  for (let i = 0; i < 4; i++) {
+    s.arranged[i] = defaultArrange(s.hands[i], s.bankLevel);
+  }
 
   if (s.hands[seat].length === 0) {
     s.finished[seat] = true;

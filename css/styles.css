@@ -743,7 +743,7 @@ html, body {
   font-size: 0.7rem;
   color: #ffe082;
 }
-.points-row .wheat {
+.points-row .pt-label {
   display: inline-grid;
   place-items: center;
   width: 14px; height: 14px;

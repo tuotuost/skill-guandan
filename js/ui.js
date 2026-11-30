@@ -285,28 +285,35 @@ function renderSkillIcons(host, state, seat, ui, { compact }) {
   }
 }
 
+/** Skill broadcast stays visible this long for every seat. */
+export const SKILL_BANNER_MS = 3000;
+
 function renderSkillBanner(state, ui) {
   const el = $('#skill-banner');
   if (!el) return;
   const banners = state.skills?.banners || [];
   const last = banners[banners.length - 1];
-  if (!last || (ui.lastBannerId === last.id && Date.now() - (last.at || 0) > 4000)) {
-    // keep showing recent briefly
-  }
   if (!last) {
     el.classList.add('hidden');
     return;
   }
+  // New banner (any player's skill) — start a fresh 3s window for this client
   if (ui.lastBannerId !== last.id) {
     ui.lastBannerId = last.id;
     ui.bannerShownAt = Date.now();
+    if (ui.bannerHideTimer) clearTimeout(ui.bannerHideTimer);
+    ui.bannerHideTimer = setTimeout(() => {
+      const ban = $('#skill-banner');
+      if (ban && ui.lastBannerId === last.id) ban.classList.add('hidden');
+    }, SKILL_BANNER_MS);
   }
-  if (Date.now() - (ui.bannerShownAt || 0) > 3500) {
+  const elapsed = Date.now() - (ui.bannerShownAt || 0);
+  if (elapsed >= SKILL_BANNER_MS) {
     el.classList.add('hidden');
     return;
   }
   el.classList.remove('hidden');
-  // Highlight 【skill】
+  // Highlight 【skill】 — shared state so every seat sees the same broadcast
   el.innerHTML = escapeHtml(last.text).replace(
     /【([^】]+)】/g,
     '<span class="sk">【$1】</span>',

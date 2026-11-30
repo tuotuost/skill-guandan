@@ -46,10 +46,13 @@ assert(s.phase === PHASE.PLAY || s.phase === PHASE.TRIBUTE, `dealt phase=${s.pha
 assert(s.skills.instances.every(Boolean), 'instances materialized');
 assert(s.hands.every((h) => h.length === 27), '27 cards each');
 
-// Unit: G05 rush_refill spawns to 3 when fullhouse played (holder = seat 1)
+// Unit: G05 rush — extend a random pair to triple on fullhouse
 s.skills.chosen = ['G01', 'G05', 'G08', 'G03'];
 s = materializeInstances(s);
-s.hands[1] = [spawnCard('3', 'S'), spawnCard('4', 'H')]; // 2 cards — needs refill
+s.hands[1] = [
+  spawnCard('A', 'S'), spawnCard('A', 'H'),
+  spawnCard('2', 'C'), spawnCard('2', 'D'),
+]; // AA22 → AAA or 222
 s.phase = PHASE.PLAY;
 const fhCards = [
   spawnCard('7', 'S'), spawnCard('7', 'H'), spawnCard('7', 'C'),
@@ -59,16 +62,23 @@ const combo = analyzeCombo(fhCards, s.bankLevel);
 assert(combo?.type === COMBO.FULLHOUSE, 'fullhouse combo');
 const before = s.hands[1].length;
 const { state: s2 } = afterPlaySkills(s, 0, combo, fhCards);
-assert(s2.hands[1].length === 3, `G05 refill 2→3 (was ${before} now ${s2.hands[1].length})`);
+assert(s2.hands[1].length === before + 1, `G05 pair→triple (+1 card, now ${s2.hands[1].length})`);
+const counts = {};
+for (const c of s2.hands[1]) counts[c.rank] = (counts[c.rank] || 0) + 1;
+assert(
+  counts.A === 3 || counts['2'] === 3,
+  `G05 made a triple (A=${counts.A || 0}, 2=${counts['2'] || 0})`,
+);
 assert(
   (s2.skills.banners || []).some((b) => b.text.includes('快冲')),
   'banner mentions 快冲',
 );
-// Hand already ≥3 → no consume
-s2.hands[1] = [spawnCard('3','S'), spawnCard('4','H'), spawnCard('5','C'), spawnCard('6','D')];
+// No pair → no consume
+s2.hands[1] = [spawnCard('3', 'S'), spawnCard('4', 'H'), spawnCard('5', 'C')];
 const usesBefore = s2.skills.instances[1].skills[0].usesLeft;
 const { state: s3 } = afterPlaySkills(s2, 0, combo, fhCards);
-assert(s3.skills.instances[1].skills[0].usesLeft === usesBefore, 'G05 no consume when hand≥3');
+assert(s3.skills.instances[1].skills[0].usesLeft === usesBefore, 'G05 no consume when no pair');
+assert(s3.hands[1].length === 3, 'G05 no spawn when no pair');
 
 // Play through a short AI game
 s = createInitialState({ roomId: 't2' });
