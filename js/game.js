@@ -1,0 +1,397 @@
+/**
+ * Guandan game state machine (local + host authority for multiplayer).
+ */
+
+import { createDeck, shuffle, deal, isWild, isLevelCard, sortHand, RANKS } from './cards.js';
+import {
+  analyzeCombo, canBeat, settleHand, advanceLevel, comboLabel, COMBO,
+} from './rules.js';
+import { aiChoosePlay, aiChooseTribute, aiChooseReturnTribute } from './ai.js';
+import { autoArrange } from './arrange.js';
+
+export const PHASE = {
+  LOBBY: 'lobby',
+  DEALING: 'dealing',
+  TRIBUTE: 'tribute',
+  RETURN_TRIBUTE: 'return_tribute',
+  PLAY: 'play',
+  SETTLE: 'settle',
+};
+
+const NAMES = ['玩家', '东家', '对家', '西家'];
+
+export function createInitialState(opts = {}) {
+  return {
+    roomId: opts.roomId || null,
+    phase: PHASE.LOBBY,
+    seats: [null, null, null, null], // { id, name, isAI, isHost }
+    localSeat: 0,
+    level: { us: '2', them: '2' }, // team0 (seats 0,2) vs team1 (1,3) — mapped to local view
+    bankLevel: '2', // current playing level = winner's level
+    playingTeam: 0, // whose level is being played
+    goal: 'A',
+    hands: [[], [], [], []],
+    arranged: [null, null, null, null],
+    currentSeat: 0,
+    leadSeat: 0,
+    lastCombo: null,
+    lastComboSeat: null,
+    passCount: 0,
+    played: [[], [], [], []], // last played cards visual
+    finishOrder: [],
+    finished: [false, false, false, false],
+    settlement: null,
+    tributeState: null,
+    history: [],
+    scores: { us: 0, them: 0 }, // hand wins count optional
+    message: '',
+    turnDeadline: null,
+  };
+}
+
+export function teamOf(seat) {
+  return seat % 2;
+}
+
+export function addPlayer(state, seat, player) {
+  const s = cloneState(state);
+  s.seats[seat] = { ...player, seat };
+  return s;
+}
+
+export function addAI(state, seat) {
+  return addPlayer(state, seat, {
+    id: `ai-${seat}-${Date.now()}`,
+    name: `人机${seat + 1}`,
+    isAI: true,
+    isHost: false,
+  });
+}
+
+export function fillAI(state) {
+  let s = state;
+  for (let i = 0; i < 4; i++) {
+    if (!s.seats[i]) s = addAI(s, i);
+  }
+  return s;
+}
+
+export function startHand(state, { withTribute = false } = {}) {
+  let s = cloneState(state);
+  const deck = shuffle(createDeck());
+  s.hands = deal(deck).map((h) => sortHand(h, s.bankLevel));
+  s.arranged = s.hands.map((h) => autoArrange(h, s.bankLevel));
+  s.played = [[], [], [], []];
+  s.finishOrder = [];
+  s.finished = [false, false, false, false];
+  s.lastCombo = null;
+  s.lastComboSeat = null;
+  s.passCount = 0;
+  s.settlement = null;
+  s.message = '';
+  s.history = [];
+
+  if (withTribute && s.tributeState?.pending?.length) {
+    s.phase = PHASE.TRIBUTE;
+    s.message = '进贡阶段';
+  } else {
+    s.phase = PHASE.PLAY;
+    // First hand: seat 0 leads; after tribute, head of last hand or random
+    s.currentSeat = s.tributeState?.firstLead ?? 0;
+    s.leadSeat = s.currentSeat;
+    s.tributeState = null;
+    s.message = `${seatName(s, s.currentSeat)} 出牌`;
+  }
+  return s;
+}
+
+export function seatName(state, seat) {
+  return state.seats[seat]?.name || NAMES[seat];
+}
+
+/** Local view: team "us" = localSeat's team */
+export function levelView(state) {
+  const myTeam = teamOf(state.localSeat);
+  return {
+    us: myTeam === 0 ? state.level.us : state.level.them,
+    them: myTeam === 0 ? state.level.them : state.level.us,
+    bank: state.bankLevel,
+  };
+}
+
+export function playCards(state, seat, cards) {
+  let s = cloneState(state);
+  if (s.phase !== PHASE.PLAY) return { state: s, error: '非出牌阶段' };
+  if (seat !== s.currentSeat) return { state: s, error: '未轮到该玩家' };
+  if (s.finished[seat]) return { state: s, error: '已出完' };
+
+  const hand = s.hands[seat];
+  const ids = new Set(cards.map((c) => c.id));
+  const selected = hand.filter((c) => ids.has(c.id));
+  if (selected.length !== cards.length) return { state: s, error: '手牌不匹配' };
+
+  const combo = analyzeCombo(selected, s.bankLevel);
+  if (!combo) return { state: s, error: '不是合法牌型' };
+
+  const mustBeat = s.lastCombo && s.lastComboSeat !== seat;
+  // After everyone passes, lastCombo cleared — free lead
+  if (mustBeat && !canBeat(s.lastCombo, combo, s.bankLevel)) {
+    return { state: s, error: '压不住上家' };
+  }
+  if (!mustBeat && s.lastCombo && s.lastComboSeat === null) {
+    // free
+  }
+
+  // Remove from hand
+  s.hands[seat] = hand.filter((c) => !ids.has(c.id));
+  s.arranged[seat] = autoArrange(s.hands[seat], s.bankLevel);
+  s.played = [[], [], [], []];
+  s.played[seat] = selected;
+  s.lastCombo = combo;
+  s.lastComboSeat = seat;
+  s.passCount = 0;
+  s.leadSeat = seat;
+  s.history.push({ seat, action: 'play', combo: { ...combo, cards: selected }, label: comboLabel(combo) });
+
+  if (s.hands[seat].length === 0) {
+    s.finished[seat] = true;
+    s.finishOrder.push(seat);
+    s.message = `${seatName(s, seat)} ${finishTitle(s.finishOrder.length)}`;
+    // Partner may continue; if 2 of a team finished and... actually wait until 3 finished (4th is last)
+    if (s.finishOrder.length >= 3) {
+      const remaining = [0, 1, 2, 3].find((i) => !s.finished[i]);
+      if (remaining != null) s.finishOrder.push(remaining);
+      return { state: finishHand(s), error: null };
+    }
+  }
+
+  s = advanceTurn(s);
+  return { state: s, error: null };
+}
+
+export function pass(state, seat) {
+  let s = cloneState(state);
+  if (s.phase !== PHASE.PLAY) return { state: s, error: '非出牌阶段' };
+  if (seat !== s.currentSeat) return { state: s, error: '未轮到' };
+  if (!s.lastCombo) return { state: s, error: '首家出牌不能过' };
+
+  s.played[seat] = [];
+  s.passCount += 1;
+  s.history.push({ seat, action: 'pass' });
+  s.message = `${seatName(s, seat)} 不出`;
+
+  // If all other active players passed, clear and leader continues
+  const active = [0, 1, 2, 3].filter((i) => !s.finished[i]);
+  const others = active.filter((i) => i !== s.lastComboSeat);
+  if (s.passCount >= others.length) {
+    s.lastCombo = null;
+    s.lastComboSeat = null;
+    s.passCount = 0;
+    s.played = [[], [], [], []];
+    // Next to play is lastCombo winner — but find next active from lead
+    s.currentSeat = nextActive(s, s.leadSeat - 1); // will +1 in advance... set directly
+    s.currentSeat = s.leadSeat;
+    if (s.finished[s.currentSeat]) s.currentSeat = nextActive(s, s.currentSeat);
+    s.message = `${seatName(s, s.currentSeat)} 继续出牌`;
+    return { state: s, error: null };
+  }
+
+  s = advanceTurn(s);
+  return { state: s, error: null };
+}
+
+function advanceTurn(s) {
+  s.currentSeat = nextActive(s, s.currentSeat);
+  s.message = `${seatName(s, s.currentSeat)} 出牌`;
+  return s;
+}
+
+function nextActive(s, from) {
+  for (let k = 1; k <= 4; k++) {
+    const i = (from + k) % 4;
+    if (!s.finished[i]) return i;
+  }
+  return from;
+}
+
+function finishTitle(n) {
+  return ['', '头游', '二游', '三游', '末游'][n] || '';
+}
+
+function finishHand(s) {
+  s.phase = PHASE.SETTLE;
+  const settlement = settleHand(s.finishOrder, teamOf);
+  s.settlement = settlement;
+
+  const winTeam = settlement.winnerTeam;
+  if (winTeam === 0) {
+    s.level.us = advanceLevel(s.level.us, settlement.levelUp);
+    s.scores.us += 1;
+  } else {
+    s.level.them = advanceLevel(s.level.them, settlement.levelUp);
+    s.scores.them += 1;
+  }
+
+  // Next bank level = winner's current level
+  s.playingTeam = winTeam;
+  s.bankLevel = winTeam === 0 ? s.level.us : s.level.them;
+
+  // Prepare tribute for next hand
+  s.tributeState = {
+    pending: settlement.tributes,
+    steps: settlement.tributes.map((t) => ({ ...t, card: null })),
+    returned: [],
+    firstLead: settlement.finishOrder[0],
+  };
+
+  const lv = winTeam === 0 ? s.level.us : s.level.them;
+  const kind = settlement.doubleDown ? '双下' : settlement.singleDown ? '单下' : '过级';
+  s.message = `结算：${kind} +${settlement.levelUp} → 打${lv}`;
+
+  // Check win goal
+  if (lv === 'A' && settlement.levelUp >= 1) {
+    // Passing A: classic requires winning while already on A
+    // Simplification: if they reached A and won again, or levelUp pushed past — mark match over when already A and win
+  }
+  const prevLevel = winTeam === 0
+    ? RANKS[Math.max(0, RANKS.indexOf(s.level.us) - settlement.levelUp)]
+    : RANKS[Math.max(0, RANKS.indexOf(s.level.them) - settlement.levelUp)];
+  // Actually we already advanced. Detect: if before advance was A
+  // Recompute: before = advance reverse
+  let beforeIdx = RANKS.indexOf(lv) - settlement.levelUp;
+  if (beforeIdx >= 0 && RANKS[beforeIdx] === 'A') {
+    s.settlement.matchOver = true;
+    s.settlement.winnerLabel = winTeam === 0 ? '我方' : '对方';
+  } else if (lv === 'A' && beforeIdx < RANKS.indexOf('A')) {
+    // just reached A — continue playing on A
+    s.settlement.matchOver = false;
+  }
+
+  return s;
+}
+
+export function submitTribute(state, fromSeat, cardId) {
+  let s = cloneState(state);
+  if (s.phase !== PHASE.TRIBUTE) return { state: s, error: '非进贡阶段' };
+  const step = s.tributeState.steps.find((t) => t.from === fromSeat && !t.card);
+  if (!step) return { state: s, error: '无需进贡' };
+  const card = s.hands[fromSeat].find((c) => c.id === cardId);
+  if (!card) return { state: s, error: '无此牌' };
+
+  s.hands[fromSeat] = s.hands[fromSeat].filter((c) => c.id !== cardId);
+  s.hands[step.to] = sortHand([...s.hands[step.to], card], s.bankLevel);
+  step.card = card;
+  s.arranged[fromSeat] = autoArrange(s.hands[fromSeat], s.bankLevel);
+  s.arranged[step.to] = autoArrange(s.hands[step.to], s.bankLevel);
+
+  if (s.tributeState.steps.every((t) => t.card)) {
+    s.phase = PHASE.RETURN_TRIBUTE;
+    s.message = '还贡阶段';
+    s.tributeState.returnSteps = s.tributeState.steps.map((t) => ({
+      from: t.to,
+      to: t.from,
+      card: null,
+    }));
+  }
+  return { state: s, error: null };
+}
+
+export function submitReturnTribute(state, fromSeat, cardId) {
+  let s = cloneState(state);
+  if (s.phase !== PHASE.RETURN_TRIBUTE) return { state: s, error: '非还贡' };
+  const step = s.tributeState.returnSteps.find((t) => t.from === fromSeat && !t.card);
+  if (!step) return { state: s, error: '无需还贡' };
+  const card = s.hands[fromSeat].find((c) => c.id === cardId);
+  if (!card) return { state: s, error: '无此牌' };
+
+  s.hands[fromSeat] = s.hands[fromSeat].filter((c) => c.id !== cardId);
+  s.hands[step.to] = sortHand([...s.hands[step.to], card], s.bankLevel);
+  step.card = card;
+  s.arranged[fromSeat] = autoArrange(s.hands[fromSeat], s.bankLevel);
+  s.arranged[step.to] = autoArrange(s.hands[step.to], s.bankLevel);
+
+  if (s.tributeState.returnSteps.every((t) => t.card)) {
+    s.phase = PHASE.PLAY;
+    s.currentSeat = s.tributeState.firstLead;
+    s.leadSeat = s.currentSeat;
+    s.lastCombo = null;
+    s.message = `${seatName(s, s.currentSeat)} 出牌`;
+  }
+  return { state: s, error: null };
+}
+
+export function runAITurn(state) {
+  let s = cloneState(state);
+  const seat = s.currentSeat;
+  const player = s.seats[seat];
+  if (!player?.isAI) return s;
+
+  if (s.phase === PHASE.PLAY) {
+    const prev = s.lastCombo && s.lastComboSeat !== seat ? s.lastCombo : null;
+    const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel);
+    if (choice.action === 'pass') {
+      return pass(s, seat).state;
+    }
+    return playCards(s, seat, choice.cards).state;
+  }
+  return s;
+}
+
+export function runAITribute(state) {
+  let s = cloneState(state);
+  if (s.phase === PHASE.TRIBUTE) {
+    for (const step of s.tributeState.steps) {
+      if (step.card) continue;
+      if (!s.seats[step.from]?.isAI) continue;
+      const card = aiChooseTribute(s.hands[step.from], s.bankLevel);
+      const r = submitTribute(s, step.from, card.id);
+      s = r.state;
+    }
+  }
+  if (s.phase === PHASE.RETURN_TRIBUTE) {
+    for (const step of s.tributeState.returnSteps) {
+      if (step.card) continue;
+      if (!s.seats[step.from]?.isAI) continue;
+      const card = aiChooseReturnTribute(s.hands[step.from], s.bankLevel);
+      const r = submitReturnTribute(s, step.from, card.id);
+      s = r.state;
+    }
+  }
+  return s;
+}
+
+export function rematchSameRoom(state) {
+  let s = cloneState(state);
+  // Keep levels; start next hand with tribute if pending
+  const hasTribute = s.tributeState?.pending?.length && !s.settlement?.matchOver;
+  if (s.settlement?.matchOver) {
+    // Reset match levels, keep room
+    s.level = { us: '2', them: '2' };
+    s.bankLevel = '2';
+    s.playingTeam = 0;
+    s.scores = { us: 0, them: 0 };
+    s.tributeState = null;
+    return startHand(s, { withTribute: false });
+  }
+  return startHand(s, { withTribute: !!hasTribute });
+}
+
+export function dissolveToLobby(state) {
+  const s = createInitialState({ roomId: null });
+  return s;
+}
+
+export function cloneState(state) {
+  return JSON.parse(JSON.stringify(state));
+}
+
+export function publicState(state, viewerSeat) {
+  // Hide other hands
+  const s = cloneState(state);
+  s.localSeat = viewerSeat;
+  s.hands = s.hands.map((h, i) => (i === viewerSeat ? h : h.map(() => ({ id: 'hidden', hidden: true }))));
+  s.arranged = s.arranged.map((g, i) => (i === viewerSeat ? g : null));
+  return s;
+}
+
+export { comboLabel, analyzeCombo, canBeat, autoArrange, isWild, isLevelCard };

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>技能掼蛋 · 约战 Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600;700&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- LOBBY -->
+    <section id="screen-lobby" class="screen lobby">
+      <header class="lobby-header">
+        <div style="display:flex;align-items:baseline">
+          <h1>约战广场</h1>
+          <span class="sub">私人房仅供娱乐</span>
+        </div>
+        <div class="lobby-header-actions">
+          <span><span id="net-status" class="status-dot off"></span>联机</span>
+          <button class="btn btn-ghost" id="btn-random-join">随机加入</button>
+        </div>
+      </header>
+      <div class="lobby-body">
+        <aside class="lobby-side">
+          <button class="lobby-tab active">经典</button>
+          <button class="lobby-tab" disabled title="Demo 仅经典">复式</button>
+          <button class="lobby-tab" disabled title="Demo 仅经典">转蛋</button>
+        </aside>
+        <div class="lobby-main">
+          <div class="lobby-toolbar">
+            <input id="player-name" placeholder="昵称" maxlength="12" />
+            <button class="btn btn-primary" id="btn-create">创建房间</button>
+            <input id="join-code" placeholder="房间号" maxlength="8" />
+            <button class="btn btn-blue" id="btn-join">加入房间</button>
+          </div>
+          <div id="room-grid" class="room-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROOM WAIT -->
+    <section id="screen-room" class="screen room-wait hidden">
+      <h2>等待开局</h2>
+      <div class="room-id-badge" id="room-id-display">房间号 ------</div>
+      <div class="seat-row" id="seat-row"></div>
+      <div class="room-actions">
+        <button class="btn btn-blue" id="btn-add-ai">加人机</button>
+        <button class="btn btn-ghost" id="btn-fill-ai">补满人机</button>
+        <button class="btn btn-primary btn-lg" id="btn-start">开始对局</button>
+        <button class="btn btn-danger" id="btn-leave-room">离开</button>
+      </div>
+    </section>
+
+    <!-- TABLE -->
+    <section id="screen-table" class="screen table-screen hidden">
+      <div class="table-topbar">
+        <div style="display:flex;align-items:center">
+          <div class="scoreboard">
+            <div class="col us">
+              <div class="lbl">我方</div>
+              <div class="val" id="score-us">2</div>
+            </div>
+            <div class="col them">
+              <div class="lbl">对方</div>
+              <div class="val" id="score-them">2</div>
+            </div>
+          </div>
+          <div class="goal-chip"><strong id="goal-text">目标 过A · 打2</strong></div>
+        </div>
+        <div style="opacity:0.7;font-size:0.8rem">技能掼蛋 Demo</div>
+      </div>
+
+      <div class="felt" id="felt">
+        <div class="seat seat-top" data-pos="top">
+          <div class="player-badge">
+            <div class="av">?</div>
+            <div class="meta">
+              <div><span class="tag">队友</span> <span class="name">-</span></div>
+              <div class="count">0张</div>
+            </div>
+          </div>
+          <div class="played-area"></div>
+        </div>
+        <div class="seat seat-left" data-pos="left">
+          <div class="player-badge opponent">
+            <div class="av">?</div>
+            <div class="meta">
+              <div><span class="tag">对手</span> <span class="name">-</span></div>
+              <div class="count">0张</div>
+            </div>
+          </div>
+          <div class="played-area"></div>
+        </div>
+        <div class="seat seat-right" data-pos="right">
+          <div class="player-badge opponent">
+            <div class="av">?</div>
+            <div class="meta">
+              <div><span class="tag">对手</span> <span class="name">-</span></div>
+              <div class="count">0张</div>
+            </div>
+          </div>
+          <div class="played-area"></div>
+        </div>
+
+        <div class="center-prompt">
+          <div class="msg" id="center-msg"></div>
+          <div class="msg hidden" id="tribute-hint" style="margin-top:8px;color:#fff"></div>
+        </div>
+
+        <div class="seat seat-bottom" data-pos="bottom">
+          <div class="played-area"></div>
+          <div class="player-badge" style="align-self:flex-start;margin-left:8px">
+            <div class="av">我</div>
+            <div class="meta">
+              <div><span class="tag">自己</span> <span class="name">玩家</span></div>
+              <div class="count">0张</div>
+            </div>
+          </div>
+          <div class="hand-area">
+            <div class="action-bar">
+              <button class="btn btn-blue btn-lg" id="btn-play">出牌</button>
+              <button class="btn btn-ghost btn-lg" id="btn-pass">不出</button>
+            </div>
+            <div class="hand-groups" id="hand-groups"></div>
+            <div class="tool-bar">
+              <button class="btn btn-purple" id="btn-reset-sel">恢复</button>
+              <button class="btn btn-blue" id="btn-arrange">一键理</button>
+              <button class="btn btn-green" id="btn-manual-arrange">自主理</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="settle-overlay" class="settle-overlay hidden">
+        <div class="settle-panel">
+          <h2>本局结算</h2>
+          <div class="settle-rows" id="settle-rows"></div>
+          <div class="settle-actions">
+            <button class="btn btn-primary btn-lg" id="btn-rematch">和当前好友重开</button>
+            <button class="btn btn-danger btn-lg" id="btn-dissolve">解散房间</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
