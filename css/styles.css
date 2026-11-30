@@ -704,6 +704,8 @@ html, body {
   border-radius: 12px;
   padding: 14px;
   cursor: pointer;
+  color: #fff;
+  font-family: var(--font-ui);
   transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
 }
 .skill-offer-card:hover {
@@ -724,7 +726,8 @@ html, body {
 .skill-offer-card .sk-line {
   font-size: 0.78rem;
   line-height: 1.45;
-  opacity: 0.88;
+  color: #f5f5f5;
+  opacity: 1;
   margin-bottom: 6px;
 }
 .skill-offer-card .sk-line strong { color: #9fd89f; }
@@ -877,6 +880,7 @@ html, body {
   min-width: 280px;
   max-width: 90vw;
   text-align: center;
+  color: #fff;
 }
 .skill-modal-title {
   font-family: var(--font-display);
@@ -887,7 +891,7 @@ html, body {
 .skill-modal-body {
   font-size: 0.9rem;
   line-height: 1.55;
-  color: #fff;
+  color: #f5f5f5;
   opacity: 1;
   margin-bottom: 8px;
 }
