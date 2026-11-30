@@ -1,5 +1,5 @@
 /**
- * Capture lobby / room / in-game / settlement screenshots into media/.
+ * Capture lobby / skill-pick / in-game / settlement screenshots into media/.
  */
 import puppeteer from 'puppeteer-core';
 import path from 'path';
@@ -29,31 +29,36 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 page.setDefaultTimeout(20000);
 
-// --- Lobby (connected, shows 约战广场) ---
 await page.goto(BASE, { waitUntil: 'networkidle2' });
 await page.waitForSelector('#btn-create');
-await new Promise((r) => setTimeout(r, 1000));
+await new Promise((r) => setTimeout(r, 800));
 await shot(page, 'demo-lobby.png');
 
-// --- Solo room + game ---
 await page.goto(`${BASE}/?solo=1`, { waitUntil: 'networkidle2' });
 await page.waitForSelector('#btn-create');
-await page.type('#player-name', '');
 await page.click('#player-name', { clickCount: 3 });
 await page.type('#player-name', '吴宇恒');
 await page.click('#btn-create');
 await page.waitForSelector('#screen-room:not(.hidden)');
-await new Promise((r) => setTimeout(r, 500));
+await new Promise((r) => setTimeout(r, 400));
 await shot(page, 'demo-room.png');
 
 await page.click('#btn-fill-ai');
-await new Promise((r) => setTimeout(r, 300));
+await new Promise((r) => setTimeout(r, 200));
 await page.click('#btn-start');
-await page.waitForSelector('#screen-table:not(.hidden)');
-await new Promise((r) => setTimeout(r, 600));
-await page.click('#btn-arrange');
+
+// Skill pick screen
+await page.waitForSelector('#screen-skill-pick:not(.hidden)', { timeout: 8000 });
+await new Promise((r) => setTimeout(r, 500));
+await shot(page, 'demo-skill-pick.png');
+
+// Pick first offered group
+await page.click('.skill-offer-card');
+await page.waitForSelector('#screen-table:not(.hidden)', { timeout: 10000 });
+await new Promise((r) => setTimeout(r, 700));
+await page.click('#btn-arrange').catch(() => {});
 await new Promise((r) => setTimeout(r, 400));
-await shot(page, 'demo-ingame-arrange.png');
+await shot(page, 'demo-ingame-skills.png');
 
 const settled = await page.evaluate(async () => {
   if (!window.__GUANDAN__) return false;
