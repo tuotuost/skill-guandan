@@ -89,7 +89,7 @@ test('UI renders exactly two group cards and the unchanged original description'
   globalThis.document={querySelector:id=>nodes.get(id),querySelectorAll:()=>[],createElement:node};
   try {
     let s=startMatch(base());s.skills.offered[0]=['G01','G02'];
-    renderSkillPick(s,{skillPickSecondsLeft:15});
+    renderSkillPick(s,{skillPickSecondsLeft:30});
     const cards=nodes.get('#skill-offer-row').children;assert.equal(cards.length,2);
     for(let i=0;i<2;i++)for(const sk of getGroup(s.skills.offered[0][i]).skills)assert.ok(cards[i].innerHTML.includes(escapeHtml(sk.text)));
     s=base();showSkillDesc(s,0,'G01b');

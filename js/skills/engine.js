@@ -3,11 +3,10 @@ import {createCard, sortHand, SUITS, RANK_VALUE, cardLabel, isWild, tributeStren
 import {COMBO, analyzeCombo} from '../rules.js';
 import {aiChoosePlay, _test as aiHelpers} from '../ai.js';
 import {getGroup, dealSkillOffers} from './catalog.js';
+import {PICK_SECONDS, PROMPT_SECONDS} from '../timing.js';
 
 const POINT_CAP = 5;
 const STAMP_COST = {SJ: 2, BJ: 3, wild: 4};
-const PICK_SECONDS = 15;
-const PROMPT_SECONDS = 12;
 let spawnId = 900;
 const clone = state => JSON.parse(JSON.stringify(state));
 const seatLabel = (s, seat) => s.seats[seat]?.name || '座位' + (seat + 1);
@@ -39,7 +38,7 @@ export function beginSkillPick(state, rng = Math.random) {
   s.skills.offered = dealSkillOffers(rng);
   s.skills.pickDeadline = Date.now() + PICK_SECONDS * 1000;
   s.phase = 'skill_pick';
-  s.message = '从2组中选择1组技能（15秒）';
+  s.message = '从2组中选择1组技能（' + PICK_SECONDS + '秒）';
   return s;
 }
 export function pickSkillGroup(state, seat, groupId) {
@@ -178,7 +177,7 @@ export function afterDealSkills(state) {
   for (let seat = 0; seat < 4; seat++) {
     const sk = findSkill(s.skills?.instances?.[seat], 'opening_gift');
     if (!sk || !alive(s, seat) || s.skills.openingDone[seat]) continue;
-    enqueue(s, {kind: sk.key, seat, skillId: sk.id, skillName: sk.name, seconds: 15,
+    enqueue(s, {kind: sk.key, seat, skillId: sk.id, skillName: sk.name, seconds: PROMPT_SECONDS,
       title: sk.name + '：选择最多两张手牌交给一名玩家（可跳过）', max: 2, cancelable: true});
   }
   return s;

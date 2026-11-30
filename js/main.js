@@ -22,7 +22,9 @@ import {
   pickSkillGroup, autoPickSkill, PICK_SECONDS, skillEligible,
 } from './skills/engine.js';
 
-const TURN_SECONDS = 15;
+import {PROMPT_SECONDS, createTurnClock, syncTurnClock, createAIClock, aiWaitForState} from './timing.js';
+const localTurnClock = createTurnClock();
+const localAIClock = createAIClock();
 
 const net = new NetClient();
 let state = createInitialState();
@@ -105,6 +107,7 @@ function refreshLobby() {
 }
 
 function refresh() {
+  if (mode !== 'online') syncTurnClock(state, localTurnClock);
   if (state.phase === PHASE.LOBBY && !state.roomId) {
     clearTurnTimer();
     clearSkillPickTimer();
@@ -176,12 +179,7 @@ function scheduleSkillPickTimer() {
     if (el) el.textContent = String(left);
     if (left <= 0) {
       clearSkillPickTimer();
-      if (mode === 'online') {
-        if (!state.skills?.chosen?.[state.localSeat]) {
-          net.gameAction('skill_pick', { groupId: state.skills?.offered?.[state.localSeat]?.[0] });
-        }
-        return;
-      }
+      if (mode === 'online') return; // server chooses once at the shared deadline
       let s = state;
       if (!s.skills?.chosen?.[s.localSeat]) {
         s = autoPickSkill(s, s.localSeat).state;
@@ -216,7 +214,7 @@ function scheduleSkillPromptTimer() {
   clearSkillPromptTimer();
   ui.skillDraft = {};
   skillPromptKey = key;
-  const deadline = prompt.deadline || (Date.now() + 12000);
+  const deadline = prompt.deadline || (Date.now() + PROMPT_SECONDS * 1000);
   const tick = () => {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     ui.skillPromptSecondsLeft = left;
@@ -224,7 +222,7 @@ function scheduleSkillPromptTimer() {
     if (el) el.textContent = String(left);
     if (left <= 0) {
       clearSkillPromptTimer();
-      onSkillCancel();
+      if (mode !== 'online') onSkillCancel(); // server handles online prompt expiry
     }
   };
   tick();
@@ -267,33 +265,28 @@ function clearTurnTimer() {
 function scheduleHumanTurnTimer() {
   const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
   const seat = state.seats[state.localSeat];
-  if (!isMine || seat?.isAI) {
+  if (!isMine || seat?.isAI || state.skills?.prompt || !state.turnDeadline) {
     clearTurnTimer();
     updateTimerDom(null);
     return;
   }
-
-  const key = `${state.history?.length || 0}-${state.currentSeat}-${state.hands[state.localSeat]?.length}`;
-  if (turnSeatKey === key && turnTimerId) {
-    // keep running
-    return;
-  }
-
+  const key = state.currentSeat + ':' + state.turnDeadline;
+  if (turnSeatKey === key && turnTimerId) return;
   clearTurnTimer();
   turnSeatKey = key;
-  turnEndsAt = Date.now() + TURN_SECONDS * 1000;
-  ui.turnSecondsLeft = TURN_SECONDS;
-  updateTimerDom(TURN_SECONDS);
-
-  turnTimerId = setInterval(() => {
+  turnEndsAt = state.turnDeadline;
+  const tick = () => {
     const left = Math.max(0, Math.ceil((turnEndsAt - Date.now()) / 1000));
     ui.turnSecondsLeft = left;
     updateTimerDom(left);
     if (left <= 0) {
       clearTurnTimer();
-      autoPlayOnTimeout();
+      // Online timeouts are authoritative: only the server plays, not duplicate client actions.
+      if (mode !== 'online') autoPlayOnTimeout();
     }
-  }, 200);
+  };
+  tick();
+  if (turnSeatKey === key) turnTimerId = setInterval(tick, 200);
 }
 
 function updateTimerDom(seconds) {
@@ -375,46 +368,17 @@ function applyHint() {
 function scheduleAI() {
   clearTimeout(aiTimer);
   if (mode === 'online') return;
-  if (state.phase === PHASE.SETTLE || state.phase === PHASE.LOBBY) return;
-
-  if (state.phase === PHASE.SKILL_PICK) {
-    const needAI = state.seats.some((p, i) => p?.isAI && !state.skills?.chosen?.[i]);
-    if (needAI) {
-      aiTimer = setTimeout(() => {
-        setState(runAITurn(state));
-        maybeFinishSkillPick();
-      }, 400);
-    }
-    return;
-  }
-
-  // Skill prompt for AI
-  if (state.skills?.prompt && state.seats[state.skills.prompt.seat]?.isAI) {
-    aiTimer = setTimeout(() => {
-      let s = runAITurn(state);
-      ui.skillDraft = {};
-      setState(s);
-    }, 500);
-    return;
-  }
-
-  if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
-    aiTimer = setTimeout(() => {
+  const delay = aiWaitForState(state, localAIClock);
+  if (delay == null) return;
+  aiTimer = setTimeout(() => {
+    if ([PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE].includes(state.phase)) {
       setState(runAITribute(state));
-    }, 600);
-    return;
-  }
-
-  if (state.phase === PHASE.PLAY) {
-    // Human prompt blocks
-    if (state.skills?.prompt) return;
-    const p = state.seats[state.currentSeat];
-    if (p?.isAI) {
-      aiTimer = setTimeout(() => {
-        setState(runAITurn(state));
-      }, 700 + Math.random() * 500);
+    } else {
+      ui.skillDraft = {};
+      setState(runAITurn(state));
+      maybeFinishSkillPick();
     }
-  }
+  }, delay);
 }
 
 /* ---------- Lobby actions ---------- */

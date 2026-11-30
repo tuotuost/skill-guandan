@@ -9,8 +9,10 @@
     "server": "node server/server.js",
     "test:ai": "node scripts/ai-smoke.mjs",
     "test:skills": "node --test scripts/skill-smoke.mjs",
-    "test": "npm run test:ai && npm run test:skills",
-    "test:lan": "node scripts/lan-smoke.mjs"
+    "test": "npm run test:ai && npm run test:skills && npm run test:timing",
+    "test:lan": "node scripts/lan-smoke.mjs",
+    "test:timing": "node --test scripts/timing-smoke.mjs",
+    "test:timing:lan": "node scripts/timing-lan-smoke.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

@@ -16,6 +16,8 @@ import {
   allSkillsPicked, applySkillAction as resolveSkillAction,
 } from '../js/game.js';
 import { pickSkillGroup } from '../js/skills/engine.js';
+import {aiChoosePlay} from '../js/ai.js';
+import {createTurnClock, syncTurnClock, createAIClock, aiWaitForState} from '../js/timing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.join(__dirname, '..'));
@@ -68,6 +70,8 @@ function send(ws, obj) {
 }
 
 function sendState(room) {
+  room.turnClock ||= createTurnClock();
+  syncTurnClock(room.state, room.turnClock);
   for (const [seat, pid] of room.seatPlayers.entries()) {
     const ws = sockets.get(pid);
     if (!ws) continue;
@@ -91,82 +95,52 @@ function findSeat(room, playerId) {
   return -1;
 }
 
+/** One scheduler per room: AI delays plus server-authoritative human timeouts. */
 function pumpAI(room) {
   clearTimeout(room.aiTimer);
-  const tick = () => {
-    let s = room.state;
-    if (s.phase === PHASE.SETTLE || s.phase === PHASE.LOBBY) return;
-
-    if (s.phase === PHASE.SKILL_PICK) {
-      const before = JSON.stringify(s.skills?.chosen);
-      s = runAITurn(s);
-      if (JSON.stringify(s.skills?.chosen) !== before) {
-        room.state = s;
-        sendState(room);
-      }
-      if (allSkillsPicked(s)) {
-        room.state = finishSkillPickAndDeal(s);
-        sendState(room);
-        room.aiTimer = setTimeout(tick, 400);
-        return;
-      }
-      // Timeout auto-pick for humans who stalled
-      if (s.skills?.pickDeadline && Date.now() > s.skills.pickDeadline) {
-        room.state = finishSkillPickAndDeal(s);
-        sendState(room);
-        room.aiTimer = setTimeout(tick, 400);
-        return;
-      }
-      room.aiTimer = setTimeout(tick, 400);
-      return;
-    }
-
-    if (s.skills?.prompt && s.seats[s.skills.prompt.seat]?.isAI) {
-      s = runAITurn(s);
-      room.state = s;
-      sendState(room);
-      room.aiTimer = setTimeout(tick, 400);
-      return;
-    }
-
-    // Prompt timeout for humans
-    if (s.skills?.prompt?.deadline && Date.now() > s.skills.prompt.deadline) {
-      const seat = s.skills.prompt.seat;
-      const r = resolveSkillAction(s, seat, { kind: 'cancel' });
-      s = r.state;
-      room.state = s;
-      sendState(room);
-      room.aiTimer = setTimeout(tick, 300);
-      return;
-    }
-
-    if (s.skills?.prompt) {
-      room.aiTimer = setTimeout(tick, 400);
-      return;
-    }
-
-    if (s.phase === PHASE.TRIBUTE || s.phase === PHASE.RETURN_TRIBUTE) {
-      const before = JSON.stringify(s);
-      s = runAITribute(s);
-      if (JSON.stringify(s) !== before) {
-        room.state = s;
-        sendState(room);
-      }
-      // continue if still tribute and AI left
-      room.aiTimer = setTimeout(tick, 400);
-      return;
-    }
-
-    if (s.phase === PHASE.PLAY) {
-      const p = s.seats[s.currentSeat];
-      if (p?.isAI) {
-        room.state = runAITurn(s);
-        sendState(room);
-        room.aiTimer = setTimeout(tick, 500);
-      }
-    }
+  room.turnClock ||= createTurnClock();
+  room.aiClock ||= createAIClock();
+  const s = room.state;
+  syncTurnClock(s, room.turnClock);
+  if (s.phase === PHASE.SETTLE || s.phase === PHASE.LOBBY) {
+    aiWaitForState(s, room.aiClock);
+    return;
+  }
+  const aiDelay = aiWaitForState(s, room.aiClock);
+  let delay = aiDelay;
+  let action = aiDelay == null ? null : 'ai';
+  const atDeadline = (deadline, kind) => {
+    if (deadline == null) return;
+    const remaining = Math.max(0, deadline - Date.now());
+    if (delay == null || remaining < delay) {delay = remaining; action = kind;}
   };
-  room.aiTimer = setTimeout(tick, 500);
+  if (s.phase === PHASE.SKILL_PICK) atDeadline(s.skills.pickDeadline, 'pick-timeout');
+  if (s.skills?.prompt) atDeadline(s.skills.prompt.deadline, 'prompt-timeout');
+  else if (s.phase === PHASE.PLAY && !s.seats[s.currentSeat]?.isAI) atDeadline(s.turnDeadline, 'turn-timeout');
+  if (delay == null) return;
+  room.aiTimer = setTimeout(() => {
+    if (!rooms.has(room.id)) return;
+    let current = room.state;
+    if (action === 'pick-timeout') {
+      current = finishSkillPickAndDeal(current);
+    } else if (action === 'prompt-timeout') {
+      current = resolveSkillAction(current, current.skills.prompt.seat, {kind: 'cancel'}).state;
+    } else if (action === 'turn-timeout') {
+      const seat = current.currentSeat;
+      const prev = current.lastComboSeat === seat ? null : current.lastCombo;
+      const choice = aiChoosePlay(current.hands[seat], prev, current.bankLevel, {seat, lastComboSeat: current.lastComboSeat});
+      const result = choice.action === 'pass' ? pass(current, seat) : playCards(current, seat, choice.cards);
+      current = result.state;
+    } else if ([PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE].includes(current.phase)) {
+      current = runAITribute(current);
+    } else {
+      current = runAITurn(current);
+      if (current.phase === PHASE.SKILL_PICK && allSkillsPicked(current)) current = finishSkillPickAndDeal(current);
+    }
+    room.state = current;
+    sendState(room);
+    pumpAI(room);
+  }, delay);
 }
 
 const server = http.createServer((req, res) => {
