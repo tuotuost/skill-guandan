@@ -1,0 +1,216 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCard, isWild, RANKS} from '../js/cards.js';
+import {analyzeCombo, canBeat, COMBO} from '../js/rules.js';
+import {aiChoosePlay} from '../js/ai.js';
+import {createInitialState, addAI, playCards, publicState, PHASE} from '../js/game.js';
+import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAction} from '../js/skills/engine.js';
+import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
+import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
+import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
+import {renderCard, renderHand} from '../js/ui.js';
+const card=(rank,suit='S')=>createCard(rank,suit,77);
+const cards=(...ranks)=>ranks.map((r,i)=>card(r,['S','C','D','H'][i%4]));
+const copy=x=>JSON.parse(JSON.stringify(x));
+function base(group='G02') {
+  let s=createInitialState({roomId:'ui-test'});
+  for(let i=0;i<4;i++)s=addAI(s,i);
+  s.phase=PHASE.PLAY;s.localSeat=0;s.skills.pickDeadline=12345;
+  s.skills.chosen=[group,null,null,null];s=materializeInstances(s);
+  s.hands=Array.from({length:4},()=>cards('3','6','9','J','A'));
+  return s;
+}
+function thirdLayer() {
+  const before=base();before.skills.points[0]=2;before.skills.seenTypes=[COMBO.SINGLE,COMBO.TRIPLE];
+  before.hands[0]=cards('3','3','9','9','K');
+  const played=before.hands[0].slice(0,2);
+  const result=playCards(before,0,played);assert.equal(result.error,null);
+  return {before,after:result.state,played};
+}
+const flat=groups=>groups.flatMap(g=>g.cards);
+
+test('G02 third point: played pair of 3 removed immediately; pair of A gained despite unchanged length',()=>{
+  const {before,after,played}=thirdLayer();
+  assert.equal(after.skills.points[0],3);assert.equal(after.hands[0].length,before.hands[0].length);
+  assert.ok(played.every(c=>!after.hands[0].some(h=>h.id===c.id)));
+  assert.equal(after.hands[0].filter(c=>c.rank==='A').length,2);
+  assert.ok(handChanged(before.hands[0],after.hands[0]));
+  assert.deepEqual(handDelta(before.hands[0],after.hands[0]).removed,played);
+  assert.equal(after.skills.effects.length,1);assert.equal(after.skills.effects[0].label,'获得对【A】');
+  assert.equal(after.skills.effects[0].cards.length,2);
+});
+for(const mode of ['none','auto','manual'])for(const online of [false,true])test('same-length hand replacement syncs '+mode+' '+(online?'online':'local'),()=>{
+  let {before,after,played}=thirdLayer();if(online){before=publicState(before,0);after=publicState(after,0);}
+  const stable=before.hands[0].filter(c=>c.rank==='9');
+  const ui={arrangeMode:mode,groups:mode==='manual'?[{label:'对9',kind:'pair',cards:stable},{label:'对3',kind:'pair',cards:played},{label:'',kind:'singles',cards:before.hands[0].filter(c=>c.rank==='K')}]:reconcileHandGroups(before.hands[0],before.bankLevel,mode),selected:new Set(played.map(c=>c.id))};
+  assert.equal(syncHandView(before,after,ui),true);
+  assert.deepEqual(flat(ui.groups).map(c=>c.id).sort(),after.hands[0].map(c=>c.id).sort());
+  assert.equal(ui.selected.size,0);assert.equal(ui.arrangeMode,mode);
+  if(mode==='manual')assert.ok(ui.groups.some(g=>g.cards.length===2 && g.cards.every(c=>c.rank==='9')));
+  assert.equal(syncHandView(after,copy(after),ui),false);
+});
+test('G02 fifth point gains only one wild; third-point event and pair do not repeat',()=>{
+  let {after:s}=thirdLayer();const pairIds=s.hands[0].filter(c=>c.rank==='A').map(c=>c.id);
+  for(const played of [cards('4','5','6','7','8'),cards('Q','Q','Q','Q'),cards('J','J','J','7','7')]) {
+    const combo=analyzeCombo(played,s.bankLevel);s=afterPlaySkills(s,1,combo,played).state;
+  }
+  assert.equal(s.skills.points[0],5);assert.equal(s.skills.effects.length,2);
+  assert.ok(s.skills.effects[1].cards.every(c=>isWild(c,s.bankLevel)));
+  assert.deepEqual(s.hands[0].filter(c=>c.rank==='A').map(c=>c.id),pairIds);
+});
+test('hand sync preserves valid selection and resets manual layout on a new deal',()=>{
+  const {before,after}=thirdLayer(),keep=before.hands[0].find(c=>c.rank==='K');
+  const ui={arrangeMode:'manual',groups:reconcileHandGroups(before.hands[0],before.bankLevel),selected:new Set([keep.id])};
+  syncHandView(before,after,ui);assert.deepEqual([...ui.selected],[keep.id]);
+  const next=copy(after);next.skills.pickDeadline++;
+  syncHandView(after,next,ui);assert.equal(ui.arrangeMode,'none');
+});
+
+test('player hint returns bombs even when AI deliberately preserves them',()=>{
+  const hand=[...cards('9','9','9','9'),...['3','4','5','6','7','8','10','J'].map(r=>card(r))];
+  const prev=analyzeCombo([card('A','H')],'2');
+  assert.equal(aiChoosePlay(hand,prev,'2',{seat:0,lastComboSeat:1}).action,'pass');
+  const hint=nextLegalHint(hand,prev,'2',{seat:0,lastComboSeat:1});
+  assert.equal(hint.action,'play');assert.equal(hint.onlyBombs,true);assert.ok(canBeat(prev,hint.combo,'2'));
+});
+for(const [name,hand,prev] of [
+  ['natural bomb',cards('9','9','9','9'),cards('A')],
+  ['wild-assisted bomb',[...cards('9','9','9'),card('2','H')],cards('A')],
+  ['all-wild bomb',Array.from({length:4},()=>card('2','H')),cards('A')],
+  ['straight flush',['4','5','6','7','8'].map(r=>card(r)),cards('A')],
+  ['wild-assisted straight flush',[...['4','5','6','7'].map(r=>card(r)),card('2','H')],cards('A')],
+  ['four-joker bomb',[card('SJ','SJ'),card('SJ','SJ'),card('BJ','BJ'),card('BJ','BJ')],cards('A','A','A','A','A','A','A','A')],
+  ['larger bomb',cards('8','8','8','8','8','8'),cards('A','A','A','A','A')],
+])test('hint finds '+name,()=>{
+  const previous=analyzeCombo(prev,'2'),hint=nextLegalHint(hand,previous,'2');
+  assert.equal(hint.action,'play');assert.ok(hint.combo.power>0);assert.ok(canBeat(previous,hint.combo,'2'));
+});
+for(const [name,hand,previous,type] of [
+  ['pair',cards('5','5','8'),cards('4','4'),COMBO.PAIR],
+  ['triple',cards('5','5','5','8'),cards('4','4','4'),COMBO.TRIPLE],
+  ['fullhouse',cards('5','5','5','8','8'),cards('4','4','4','9','9'),COMBO.FULLHOUSE],
+  ['plain straight',cards('4','5','6','7','8'),cards('3','4','5','6','7'),COMBO.STRAIGHT],
+  ['consecutive pairs',cards('4','4','5','5','6','6'),cards('3','3','4','4','5','5'),COMBO.CONSEC_PAIRS],
+  ['plate',cards('5','5','5','6','6','6'),cards('4','4','4','5','5','5'),COMBO.PLATE],
+])test('hint still finds ordinary '+name,()=>{
+  const results=findLegalHints(hand,analyzeCombo(previous,'2'),'2');assert.ok(results.some(c=>c.type===type));
+});
+test('teammate winning is a warning, not a false no-play; cycles candidates and resets on hand change',()=>{
+  const hand=cards('5','5','9','9','9'),prev=analyzeCombo(cards('4','4'),'2'),cycle=createHintCycle();
+  assert.equal(aiChoosePlay(hand,prev,'2',{seat:0,lastComboSeat:2}).action,'pass');
+  const a=nextLegalHint(hand,prev,'2',{seat:0,lastComboSeat:2},cycle),b=nextLegalHint(hand,prev,'2',{seat:0,lastComboSeat:2},cycle);
+  assert.equal(a.action,'play');assert.equal(a.teammateWinning,true);assert.equal(a.index,1);assert.equal(b.index,2);
+  const changed=nextLegalHint([...hand,card('K')],prev,'2',{},cycle);assert.equal(changed.index,1);
+});
+test('no legal reply is reported only for a genuinely unbeatable table combo',()=>{
+  const prev=analyzeCombo([card('BJ','BJ')],'2');assert.equal(nextLegalHint(cards('3','4','5'),prev,'2').action,'pass');
+});
+test('hint existence matches exhaustive legal subset oracle on 180 deterministic small hands',()=>{
+  let seed=519;const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const prevs=[cards('A'),cards('5','5'),cards('5','5','5'),cards('3','4','5','6','7'),cards('4','4','4','4'),cards('4','4','4','9','9'),cards('3','3','4','4','5','5'),cards('3','3','3','4','4','4')].map(h=>analyzeCombo(h,'2'));
+  for(let sample=0;sample<180;sample++) {
+    const hand=Array.from({length:8},()=>rng()<0.2?card('2','H'):card(RANKS[Math.floor(rng()*RANKS.length)],['S','C','D'][Math.floor(rng()*3)]));
+    const prev=prevs[sample%prevs.length];let exists=false;
+    for(let mask=1;mask<(1<<hand.length);mask++) {
+      if(canBeat(prev,analyzeCombo(hand.filter((_,i)=>mask&(1<<i)),'2'),'2')){exists=true;break;}
+    }
+    const found=findLegalHints(hand,prev,'2');assert.equal(found.length>0,exists,'oracle sample '+sample);
+    for(const c of found){assert.ok(canBeat(prev,analyzeCombo(c.cards,'2'),'2'));assert.equal(new Set(c.cards.map(x=>x.id)).size,c.cards.length);}
+  }
+});
+
+test('effect history deduplicates broadcasts, does not replay on reconnect/new deal, includes opening gift',()=>{
+  const before=base(),next=copy(before);recordCardEffect(next,{kind:'gain',seat:0,cards:cards('A','A'),label:'获得对【A】'});
+  const seen=new Set();assert.equal(newCardEffects(before,next,seen).length,1);assert.equal(newCardEffects(next,copy(next),seen).length,0);
+  assert.equal(newCardEffects(next,copy(next),new Set()).length,0);
+  const other=copy(next);other.skills.pickDeadline++;assert.equal(newCardEffects(next,other,seen).length,0);
+  const pick=copy(before);pick.phase='skill_pick';assert.equal(newCardEffects(pick,next,new Set()).length,1);
+  const lobby=createInitialState();assert.equal(newCardEffects(lobby,next,new Set()).length,0);
+});
+test('effect card faces and IDs are hidden from everyone except owner / transfer recipient',()=>{
+  const s=base();recordCardEffect(s,{kind:'gain',seat:0,cards:cards('A','A'),label:'获得对【A】'});
+  recordCardEffect(s,{kind:'transfer',seat:0,targetSeat:1,cards:cards('K'),label:'交出1张手牌'});
+  recordCardEffect(s,{kind:'discard',seat:0,cards:cards('Q'),label:'弃置1张手牌'});
+  for(const seat of [1,2,3])assert.deepEqual(publicState(s,seat).skills.effects[0].cards,[{hidden:true},{hidden:true}]);
+  assert.ok(publicState(s,1).skills.effects[1].cards[0].id);assert.deepEqual(publicState(s,2).skills.effects[1].cards,[{hidden:true}]);
+  assert.ok(publicState(s,0).skills.effects.every(e=>e.cards.every(c=>c.id)));assert.ok(s.skills.effects[0].cards[0].id);
+  assert.equal(incomingEffectIds(publicState(s,2).skills.effects[1],2).length,0);
+});
+test('random / pair-refill reward banners do not disclose private new card faces',()=>{
+  let s=base('G06');const sk=s.skills.instances[0].skills[0];s=resolveSkillAction(s,0,{kind:'activate',skillId:sk.id}).state;
+  assert.equal(s.skills.banners.at(-1).text.includes('随机获得1张J/Q/K手牌'),true);
+  assert.deepEqual(publicState(s,1).skills.effects.at(-1).cards,[{hidden:true}]);
+  s=base('G05');s.hands[0]=cards('A','A','6');const played=cards('7','7','7');s=afterPlaySkills(s,1,analyzeCombo(played,'2'),played).state;
+  assert.ok(s.skills.banners.at(-1).text.endsWith('获得1张牌（对子补充至三张）'));
+});
+
+// Lightweight DOM and controllable Web Animations implementation: no browser-only dependencies.
+function fakeDocument({autoFinish=true,fail=false}={}) {
+  const animations=[];
+  function node() {
+    const n={children:[],style:{},dataset:{},textContent:'',parent:null,className:'',attrs:{},
+      appendChild(c){this.children.push(c);c.parent=this;return c;},
+      remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},
+      setAttribute(k,v){this.attrs[k]=v;},getBoundingClientRect(){return {left:100,top:100,width:800,height:550};},
+      querySelectorAll(){return [];},querySelector(){return null;}};
+    n.classList={add(...cs){n.className=[...new Set([...n.className.split(' ').filter(Boolean),...cs])].join(' ');},remove(...cs){n.className=n.className.split(' ').filter(c=>!cs.includes(c)).join(' ');},contains(c){return n.className.split(' ').includes(c);},toggle(c,on){if(on)this.add(c);else this.remove(c);}};
+    Object.defineProperty(n,'innerHTML',{set(v){this._html=v;this.children=[];},get(){return this._html||'';}});
+    n.animate=(frames,options)=>{
+      if(fail)throw new Error('visual API unavailable');
+      let resolve,reject;const finished=new Promise((a,b)=>{resolve=a;reject=b;});
+      const animation={frames,options,finished,finish:resolve,cancel(){reject(new Error('cancelled'));}};
+      animations.push(animation);if(autoFinish)resolve();return animation;
+    };
+    return n;
+  }
+  const felt=node(),hand=node();
+  return {animations,body:node(),createElement:node,querySelector:s=>s==='#felt'?felt:s==='#hand-groups'?hand:null,querySelectorAll:()=>[]};
+}
+async function withDoc(options,fn) {const old=globalThis.document;const doc=fakeDocument(options);globalThis.document=doc;try{return await fn(doc);}finally{globalThis.document=old;}}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const descendants=n=>[n,...n.children.flatMap(descendants)];
+test('actual hand DOM: old pair disappears, pending pair appears only after demonstration, then highlights',()=>withDoc({},async doc=>{
+  const {before,after,played}=thirdLayer(),ui={arrangeMode:'none',selected:new Set()},container=doc.createElement('div');
+  syncHandView(before,after,ui);const pair=after.skills.effects[0].cards;
+  ui.pendingGainIds=new Set(pair.map(c=>c.id));renderHand(container,after,ui);
+  let displayed=descendants(container).filter(n=>n.dataset.id).map(n=>n.dataset.id);
+  assert.ok(played.every(c=>!displayed.includes(c.id)));assert.ok(pair.every(c=>!displayed.includes(c.id)));
+  ui.selected.add(pair[0].id);renderHand(container,after,ui);assert.ok(descendants(container).some(n=>n.dataset.id===pair[0].id));
+  ui.pendingGainIds.clear();ui.recentGainIds=new Map(pair.map(c=>[c.id,Date.now()+1400]));renderHand(container,after,ui);
+  assert.ok(pair.every(c=>descendants(container).some(n=>n.dataset.id===c.id && n.classList.contains('just-gained'))));
+}));
+test('animation displays pair A together then releases pending cards; repeated broadcasts do not enqueue it twice',()=>withDoc({autoFinish:false},async doc=>{
+  const {before,after}=thirdLayer(),ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false});
+  renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,2);
+  assert.ok(descendants(doc.body).some(n=>n.textContent.includes('获得对【A】')));
+  renderer.ingest(after,copy(after),ui);assert.equal(renderer.getPending(),1);
+  for(const a of doc.animations)a.finish();await playing;
+  assert.equal(ui.pendingGainIds.size,0);assert.equal(renderer.getPending(),0);assert.equal(ui.recentGainIds.size,2);assert.equal(doc.body.children.length,0);
+}));
+test('multiple reward animations play serially; reduced motion uses short fade',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),after=copy(before);recordCardEffect(after,{kind:'gain',seat:0,cards:cards('A','A'),label:'获得对【A】'});
+  recordCardEffect(after,{kind:'gain',seat:0,cards:[card('2','H')],label:'获得【逢人配】'});
+  const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:true});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,3);assert.equal(doc.animations[0].options.duration,180);
+  doc.animations.slice().forEach(a=>a.finish());await playing;await tick();
+  assert.equal(doc.animations.length,3);assert.equal(ui.pendingGainIds.size,1);
+  doc.animations[2].finish();await tick();assert.equal(renderer.getPending(),0);assert.equal(ui.pendingGainIds.size,0);
+}));
+test('new-deal reset cancels animation without keeping new cards hidden',()=>withDoc({autoFinish:false},async doc=>{
+  const {before,after}=thirdLayer(),ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  const next=copy(after);next.skills.pickDeadline++;next.skills.effects=[];renderer.ingest(after,next,ui);await playing;
+  assert.equal(renderer.getPending(),0);assert.equal(ui.pendingGainIds.size,0);assert.equal(doc.body.children.length,0);assert.equal(ui.recentGainIds.size,0);
+}));
+test('animation failure degrades safely to immediate visible hand',()=>withDoc({fail:true},async doc=>{
+  const {before,after}=thirdLayer(),ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);await renderer.play(ui);
+  assert.equal(renderer.getPending(),0);assert.equal(ui.pendingGainIds.size,0);assert.equal(doc.body.children.length,0);
+}));
+test('hint finishes with a four-joker bomb rather than splitting it into pairs',()=>{
+  const hand=[card('SJ','SJ'),card('SJ','SJ'),card('BJ','BJ'),card('BJ','BJ')];
+  assert.equal(nextLegalHint(hand,null,'2').combo.type,COMBO.JOKER_BOMB);
+});
+test('ordinary hint compares level cards by game strength, not printed rank',()=>{
+  const hand=cards('2','5','K'),prev=analyzeCombo(cards('4'),'2');
+  assert.equal(nextLegalHint(hand,prev,'2').combo.rank,'5');
+});

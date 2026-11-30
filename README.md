@@ -31,14 +31,22 @@ npm start
 
 规则全文、实现边界与AI策略见 [docs/skills.md](docs/skills.md)。
 
+## 手牌与提示体验
+
+- 技能奖励及时同步：出对3并获得对A时，即使张数不变也会正确换牌。
+- 拿牌先在中央演示，再飞入手牌；弃牌和交牌也有动画，重复广播不重复播放，不影响计时。
+- 提示按合法出牌枚举，与AI保留炸弹策略分离；连续点击切换候选，并标明仅炸弹可压或队友领先。
+
 ## 测试
 
 ```bash
 npm test
 npm run test:ai
 npm run test:skills
+npm run test:ui
 # 另开一个终端以 PORT=3081 启动服务器后验证四客户端联机
 npm run test:lan
+npm run test:reward:lan
 npm run test:timing
 npm run test:timing:lan
 ```
@@ -51,5 +59,9 @@ npm run test:timing:lan
 - `js/skills/engine.js`：技能触发、效果、次数、点数、交互与AI策略。
 - `js/game.js`：回合推进、技能弃牌出完结算、每局重新选组。
 - `js/ui.js` / `js/main.js`：选组、技能说明与选牌确认界面。
+- `js/hand-view.js`：按手牌ID同步并保留理牌模式。
+- `js/hints.js`：独立合法提示与候选循环。
+- `js/card-effects.js`：牌变动演示队列及动画生命周期。
+- `scripts/ui-regression.mjs`：手牌、提示与动画回归。
 - `server/server.js`：静态文件与权威WebSocket联机服务。
 - `scripts/skill-smoke.mjs`：技能规则与AI完整对局测试。

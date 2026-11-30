@@ -419,7 +419,7 @@ function cardSelectable(card, state) {
   return true;
 }
 
-function renderHand(container, state, ui) {
+export function renderHand(container, state, ui) {
   container.innerHTML = '';
   const groups = ui.groups || state.arranged[state.localSeat] || [];
   const selected = ui.selected || new Set();
@@ -439,7 +439,9 @@ function renderHand(container, state, ui) {
     }
   }
 
-  for (const g of groups) {
+  for (const group of groups) {
+    const g = {...group, cards: group.cards.filter(c => !ui.pendingGainIds?.has(c.id) || ui.selected?.has(c.id))};
+    if (!g.cards.length) continue;
     const wrap = document.createElement('div');
     // Only the unlabeled singles stream is horizontal; pairs/combos stack vertically
     const isStream = g.kind === 'singles' || (g.kind === 'single' && !g.label) || (g.cards.length === 1 && !g.label);
@@ -452,12 +454,14 @@ function renderHand(container, state, ui) {
     stack.className = 'stack';
     for (const c of g.cards) {
       const ok = cardSelectable(c, state);
-      stack.appendChild(renderCard(c, {
+      const element = renderCard(c, {
         selectable: ok,
         selected: selected.has(c.id),
         disabled: !ok,
         levelRank,
-      }));
+      });
+      if ((ui.recentGainIds?.get(c.id) || 0) > Date.now()) element.classList.add('just-gained');
+      stack.appendChild(element);
     }
     wrap.appendChild(stack);
     if (g.label) {

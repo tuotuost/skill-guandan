@@ -504,6 +504,11 @@ export function publicState(state, viewerSeat) {
   if (s.skills?.offered) {
     s.skills.offered = s.skills.offered.map((o, i) => (i === viewerSeat ? o : o.map(() => '???')));
   }
+  // Visual effects must not expose another player's hidden hand or private gifts.
+  if (s.skills?.effects) s.skills.effects = s.skills.effects.map(effect => {
+    const visible = effect.seat === viewerSeat || (effect.kind === 'transfer' && effect.targetSeat === viewerSeat);
+    return visible ? effect : {...effect, cards: effect.cards.map(() => ({hidden: true}))};
+  });
   // Only the prompt owner may see private cost-card choices.
   const hidePrompt = p => {
     if (p && p.seat !== viewerSeat && ['force_a2345', 'cede_lead'].includes(p.kind)) {

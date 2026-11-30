@@ -21,7 +21,7 @@ async function start(humans) {
   for(let i=1;i<humans;i++)await send(group[i],{type:'join_room',roomId});
   const before=Date.now();await send(group[0],{type:'start_game'});
   await wait(group[0],()=>group[0].state.phase==='skill_pick');
-  const deadline=group[0].state.skills.pickDeadline;assert.ok(deadline>=before+30000 && deadline<=Date.now()+30000);
+  const deadline=group[0].state.skills.pickDeadline;assert.ok(deadline>=before+30000 && deadline<=Date.now()+30000,'selection deadline mismatch: '+JSON.stringify({before,deadline,now:Date.now(),duration:deadline-before}));
   for(let i=0;i<humans;i++){
     await wait(group[i],()=>group[i].state.phase==='skill_pick');
     const groupId=group[i].state.skills.offered[i].find(id=>id!=='G07');
@@ -55,7 +55,7 @@ async function selectionTimeout() {
   const c=await client();await send(c,{type:'create_room'});
   const before=Date.now();await send(c,{type:'start_game'});
   await wait(c,()=>c.state.phase==='skill_pick');
-  const deadline=c.state.skills.pickDeadline;assert.ok(deadline>=before+30000 && deadline<=Date.now()+30000);
+  const deadline=c.state.skills.pickDeadline;assert.ok(deadline>=before+30000 && deadline<=Date.now()+30000,'selection deadline mismatch: '+JSON.stringify({before,deadline,now:Date.now(),duration:deadline-before}));
   // No human selection message: the server must choose at 30s, not 15s.
   await wait(c,()=>c.state.phase==='play',33000);
   assert.ok(Date.now()>=deadline);assert.ok(c.state.skills.chosen[0]);

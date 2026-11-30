@@ -13,9 +13,13 @@ import {
   arrangeSelectedCards, restoreSelectedGroups,
 } from './arrange.js';
 import { aiChoosePlay } from './ai.js';
+import {syncHandView, reconcileHandGroups} from './hand-view.js';
+import {nextLegalHint, createHintCycle} from './hints.js';
+const hintCycle = createHintCycle();
+import {createCardEffectsRenderer, captureCardPositions} from './card-effects.js';
 import {
   showScreen, renderLobby, renderRoomWait, renderTable, renderSkillPick, toast,
-  bindHandSelection, getSelectedCards, $, showSkillDesc, hideSkillDesc,
+  bindHandSelection, getSelectedCards, $, showSkillDesc, hideSkillDesc, renderCard,
 } from './ui.js';
 import { NetClient, defaultWsUrl } from './network.js';
 import {
@@ -38,6 +42,7 @@ let hintSelectionKey = null;
 
 const ui = {
   selected: new Set(),
+  pendingGainIds: new Set(),
   groups: null,
   arrangeMode: 'none', // none | auto | manual
   manualSpecs: [],
@@ -50,6 +55,10 @@ const ui = {
   bannerHideTimer: null,
 };
 
+const cardEffects = createCardEffectsRenderer({renderCard,onUpdate: () => {
+  if ([PHASE.PLAY, PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE, PHASE.SETTLE].includes(state.phase)) renderTable(state, ui);
+}});
+
 let skillPickTimerId = null;
 let skillPromptTimerId = null;
 let skillPromptKey = null;
@@ -60,6 +69,7 @@ function selectionKey(set) {
 
 function clearHintMemory() {
   hintSelectionKey = null;
+  Object.assign(hintCycle, createHintCycle());
 }
 
 function afterArrangeRender() {
@@ -72,33 +82,7 @@ function playerName() {
 }
 
 function syncGroupsFromHand() {
-  const hand = state.hands?.[state.localSeat] || [];
-  if (ui.arrangeMode === 'auto') {
-    ui.groups = autoArrange(hand, state.bankLevel);
-    return;
-  }
-  if (ui.arrangeMode === 'manual' && ui.groups?.length) {
-    const ids = new Set(hand.map((c) => c.id));
-    ui.groups = ui.groups
-      .map((g) => ({ ...g, cards: g.cards.filter((c) => ids.has(c.id)) }))
-      .filter((g) => g.cards.length);
-    const present = new Set(flattenGroupIds(ui.groups));
-    const missing = hand.filter((c) => !present.has(c.id));
-    if (missing.length) {
-      ui.groups.push({ label: '', kind: 'singles', cards: missing });
-    }
-    if (!ui.groups.length) {
-      ui.arrangeMode = 'none';
-      ui.groups = defaultArrange(hand, state.bankLevel);
-    }
-    return;
-  }
-  ui.arrangeMode = 'none';
-  ui.groups = arrangeByMode(hand, state.bankLevel, 'none');
-}
-
-function flattenGroupIds(groups) {
-  return (groups || []).flatMap((g) => g.cards.map((c) => c.id));
+  ui.groups = reconcileHandGroups(state.hands?.[state.localSeat] || [], state.bankLevel, ui.arrangeMode, ui.groups);
 }
 
 function refreshLobby() {
@@ -230,24 +214,13 @@ function scheduleSkillPromptTimer() {
 }
 
 function setState(next) {
-  const prevHandLen = state.hands?.[state.localSeat]?.length;
-  const prevSeat = state.currentSeat;
+  const previous = state;
+  const positions = captureCardPositions();
+  cardEffects.ingest(previous, next, ui, positions);
   state = next;
-  if ([PHASE.PLAY, PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE, PHASE.DEALING].includes(state.phase)) {
-    const handLen = state.hands?.[state.localSeat]?.length;
-    // Re-apply player's arrange mode when hand composition changes (not force unsorted)
-    if (handLen !== prevHandLen || prevSeat !== state.currentSeat || !ui.groups) {
-      syncGroupsFromHand();
-    } else {
-      // Filter out cards no longer in hand (safety)
-      const ids = new Set((state.hands[state.localSeat] || []).map((c) => c.id));
-      ui.groups = (ui.groups || [])
-        .map((g) => ({ ...g, cards: g.cards.filter((c) => ids.has(c.id)) }))
-        .filter((g) => g.cards.length);
-      if (!ui.groups.length) syncGroupsFromHand();
-    }
-  }
+  if (syncHandView(previous, state, ui)) clearHintMemory();
   refresh();
+  void cardEffects.play(ui);
 }
 
 function clearTurnTimer() {
@@ -332,37 +305,26 @@ function autoPlayOnTimeout() {
 }
 
 function applyHint() {
-  if (state.phase !== PHASE.PLAY || state.currentSeat !== state.localSeat) {
-    toast('未轮到你出牌');
-    return;
-  }
+  if (state.phase !== PHASE.PLAY || state.currentSeat !== state.localSeat) return toast('未轮到你出牌');
+  if (state.skills?.prompt) return toast('请先完成技能选牌');
   const seat = state.localSeat;
   const prev = state.lastCombo && state.lastComboSeat !== seat ? state.lastCombo : null;
-  const choice = aiChoosePlay(state.hands[seat], prev, state.bankLevel, {
-    seat,
-    lastComboSeat: state.lastComboSeat,
-  });
+  const choice = nextLegalHint(state.hands[seat], prev, state.bankLevel, {
+    seat, lastComboSeat: state.lastComboSeat, turnKey: state.history.length,
+  }, hintCycle);
   if (choice.action === 'pass') {
     ui.selected = new Set();
     clearHintMemory();
     afterArrangeRender();
-    toast('没有可压的牌，建议不出');
-    return;
+    return toast(choice.label);
   }
-  const ids = choice.cards.map((c) => c.id);
-  const key = [...ids].sort().join(',');
-  // Second click on same hint clears selection
-  if (hintSelectionKey === key && selectionKey(ui.selected) === key) {
-    ui.selected = new Set();
-    clearHintMemory();
-    afterArrangeRender();
-    toast('已取消提示');
-    return;
-  }
-  ui.selected = new Set(ids);
-  hintSelectionKey = key;
+  ui.selected = new Set(choice.cards.map(c => c.id));
+  hintSelectionKey = selectionKey(ui.selected);
   afterArrangeRender();
-  toast('已选中提示牌型');
+  const reason = choice.onlyBombs ? '仅炸弹可压：' : '提示：';
+  const warning = choice.teammateWinning ? ' · 当前队友领先，可自行选择不出' : '';
+  toast(reason + choice.label + '（' + choice.index + '/' + choice.total + '）' +
+    (choice.total > 1 ? ' · 再次点击切换' : '') + warning);
 }
 
 function scheduleAI() {
@@ -792,6 +754,7 @@ function wireNet() {
 
   net.on('room_update', (msg) => {
     mode = 'online';
+    cardEffects.reset(ui);
     state = msg.state;
     state.localSeat = msg.localSeat ?? state.localSeat;
     ui.arrangeMode = 'none';
@@ -802,12 +765,9 @@ function wireNet() {
 
   net.on('game_state', (msg) => {
     mode = 'online';
-    const prevLen = state.hands?.[state.localSeat]?.length;
-    state = msg.state;
-    state.localSeat = msg.localSeat ?? state.localSeat;
-    const handLen = state.hands?.[state.localSeat]?.length;
-    if (handLen !== prevLen || !ui.groups) syncGroupsFromHand();
-    refresh();
+    const next = msg.state;
+    next.localSeat = msg.localSeat ?? state.localSeat;
+    setState(next);
   });
 
   net.on('error', (msg) => toast(msg.message || '错误'));

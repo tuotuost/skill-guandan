@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import {randomUUID} from 'node:crypto';
 import {aiChoosePlay} from '../js/ai.js';
+import {syncHandView, handChanged} from '../js/hand-view.js';
+import {newCardEffects} from '../js/card-effects.js';
+const effectIds=new Set();let sameLengthChanges=0;
 const url=process.argv[2] || 'ws://127.0.0.1:3081';
 const sessions=[];
 const observers=new Set();
@@ -19,11 +22,27 @@ function wait(predicate,label) {
   });
 }
 async function connect(index) {
-  const ws=new WebSocket(url);const session={ws,state:null,seat:index,rooms:null};sessions.push(session);
+  const ws=new WebSocket(url);const session={ws,state:null,seat:index,rooms:null,ui:{arrangeMode:'none',selected:new Set()},seenEffects:new Set()};sessions.push(session);
   ws.on('message',raw=>{
     const msg=JSON.parse(String(raw));
     if(msg.type==='error')error=new Error(msg.message);
-    if(msg.state){session.state=msg.state;session.seat=msg.localSeat ?? session.seat;}
+    if(msg.state){
+      const before=session.state,next=msg.state;session.seat=msg.localSeat ?? session.seat;
+      try {
+        if(before && msg.type==='game_state') {
+          syncHandView(before,next,session.ui);
+          const actual=(next.hands[session.seat] || []).map(c=>c.id).sort();
+          assert.deepEqual(session.ui.groups.flatMap(g=>g.cards).map(c=>c.id).sort(),actual);
+          if(before.hands[session.seat].length===next.hands[session.seat].length && handChanged(before.hands[session.seat],next.hands[session.seat]))sameLengthChanges++;
+          for(const effect of newCardEffects(before,next,session.seenEffects)) {
+            effectIds.add(effect.id);
+            const visible=effect.seat===session.seat || (effect.kind==='transfer' && effect.targetSeat===session.seat);
+            assert.ok(effect.cards.every(c=>visible?!!c.id:c.hidden===true && !c.id && !c.rank && !c.suit));
+          }
+        }
+      } catch(e) {error=e;}
+      session.state=next;
+    }
     if(msg.type==='room_list')session.rooms=msg.rooms;
     for(const observer of [...observers])observer();
   });
@@ -52,7 +71,7 @@ try {
   assert.ok(offers.every(x=>x.length===2));assert.equal(new Set(offers.flat()).size,8);
   for(let i=0;i<4;i++) {
     assert.ok(sessions[i].state.skills.offered.filter((_,j)=>j!==i).every(x=>x.every(id=>id==='???')));
-    const groupId=offers[i].find(id=>['G06','G07','G08','G09'].includes(id)) || offers[i][0];
+    const groupId=offers[i].find(id=>id==='G02') || offers[i].find(id=>['G06','G07','G08','G09'].includes(id)) || offers[i][0];
     await gameAction(i,'skill_pick',{groupId});
   }
   await wait(()=>sessions.every(x=>x.state.phase==='play'),'deal');
@@ -91,6 +110,8 @@ try {
   await wait(()=>sessions.every(x=>x.state.phase==='settle'),'settlement');
   assert.ok(sessions.every(x=>new Set(x.state.finishOrder).size===4));
   console.log('PASS: real server hand settled after '+steps+' messages; active/passive skill interactions='+[...used].join(','));
+  assert.ok(effectIds.size>0,'skill card effects must be broadcast');
+  console.log('PASS: '+effectIds.size+' unique skill animations; every client hand view matches card IDs; hidden effect faces protected; same-length changes='+sameLengthChanges);
   sessions[0].ws.send(JSON.stringify({type:'rematch'}));
   await wait(()=>sessions.every(x=>x.state.phase==='skill_pick'),'rematch');
   assert.ok(sessions.every((x,i)=>x.state.skills.offered[i].length===2));
