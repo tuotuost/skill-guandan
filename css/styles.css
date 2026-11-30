@@ -697,7 +697,7 @@ html, body {
   margin-top: 8px;
 }
 .skill-offer-card {
-  width: 220px;
+  width: min(360px, 100%);
   text-align: left;
   background: linear-gradient(165deg, #2a3548, #1a2230);
   border: 1px solid rgba(255,255,255,0.12);

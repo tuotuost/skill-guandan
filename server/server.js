@@ -13,9 +13,9 @@ import {
   createInitialState, addPlayer, addAI, fillAI, startHand, playCards, pass,
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
   publicState, PHASE, cloneState, startMatch, finishSkillPickAndDeal,
-  resumeAfterSkillPrompt, allSkillsPicked,
+  allSkillsPicked, applySkillAction as resolveSkillAction,
 } from '../js/game.js';
-import { pickSkillGroup, resolveSkillAction } from '../js/skills/engine.js';
+import { pickSkillGroup } from '../js/skills/engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.join(__dirname, '..'));
@@ -123,13 +123,6 @@ function pumpAI(room) {
 
     if (s.skills?.prompt && s.seats[s.skills.prompt.seat]?.isAI) {
       s = runAITurn(s);
-      if (s._skillForcePassSeat != null) {
-        const ps = s._skillForcePassSeat;
-        delete s._skillForcePassSeat;
-        s = pass(s, ps).state;
-      } else if (!s.skills?.prompt) {
-        s = resumeAfterSkillPrompt(s);
-      }
       room.state = s;
       sendState(room);
       room.aiTimer = setTimeout(tick, 400);
@@ -140,7 +133,7 @@ function pumpAI(room) {
     if (s.skills?.prompt?.deadline && Date.now() > s.skills.prompt.deadline) {
       const seat = s.skills.prompt.seat;
       const r = resolveSkillAction(s, seat, { kind: 'cancel' });
-      s = resumeAfterSkillPrompt(r.state);
+      s = r.state;
       room.state = s;
       sendState(room);
       room.aiTimer = setTimeout(tick, 300);
@@ -317,14 +310,7 @@ wss.on('connection', (ws) => {
           cancel: msg.kind === 'cancel',
         });
         if (result.error) return send(ws, { type: 'error', message: result.error });
-        let s = result.state;
-        if (result.forcePass) {
-          const pr = pass(s, seat);
-          if (!pr.error) s = pr.state;
-        } else if (!s.skills?.prompt) {
-          s = resumeAfterSkillPrompt(s);
-        }
-        room.state = s;
+        room.state = result.state;
         sendState(room);
         pumpAI(room);
         return;

@@ -14,7 +14,7 @@ import { defaultArrange } from './arrange.js';
 import {
   beginSkillPick, materializeInstances, afterDealSkills, afterPlaySkills,
   afterPassSkills, runAISkills, clearSkillPointsOnSettle, emptySkillsState,
-  allSkillsPicked, autoPickAllPending,
+  allSkillsPicked, autoPickAllPending, resolveSkillAction,
 } from './skills/engine.js';
 
 export const PHASE = {
@@ -87,14 +87,15 @@ export function fillAI(state) {
 }
 
 /** Enter skill-pick before dealing. Call when host starts a match/hand. */
-export function startMatch(state) {
+export function startMatch(state, {withTribute = false} = {}) {
   let s = cloneState(state);
   s = beginSkillPick(s);
+  s.skills.withTribute = withTribute;
   return s;
 }
 
 /** After all players picked skills → deal cards and enter play/tribute. */
-export function finishSkillPickAndDeal(state, { withTribute = false } = {}) {
+export function finishSkillPickAndDeal(state, { withTribute = state.skills?.withTribute || false } = {}) {
   let s = cloneState(state);
   if (!allSkillsPicked(s)) s = autoPickAllPending(s);
   s = materializeInstances(s);
@@ -155,6 +156,7 @@ export function playCards(state, seat, cards) {
   if (s.phase !== PHASE.PLAY) return { state: s, error: '非出牌阶段' };
   if (seat !== s.currentSeat) return { state: s, error: '未轮到该玩家' };
   if (s.finished[seat]) return { state: s, error: '已出完' };
+  if (s.skills?.prompt) return { state: s, error: '请先处理技能' };
 
   const hand = s.hands[seat];
   const ids = new Set(cards.map((c) => c.id));
@@ -205,6 +207,7 @@ export function playCards(state, seat, cards) {
 
   // If a skill prompt is pending, hold turn advance until resolved (except actor finished)
   if (s.skills?.prompt) {
+    s.skills.pendingTurn = seat;
     return { state: s, error: null };
   }
 
@@ -216,7 +219,9 @@ export function pass(state, seat) {
   let s = cloneState(state);
   if (s.phase !== PHASE.PLAY) return { state: s, error: '非出牌阶段' };
   if (seat !== s.currentSeat) return { state: s, error: '未轮到' };
-  if (!s.lastCombo) return { state: s, error: '首家出牌不能过' };
+  if (s.finished[seat]) return { state: s, error: '已出完' };
+  if (s.skills?.prompt) return { state: s, error: '请先处理技能' };
+  if (!s.lastCombo || s.lastComboSeat === seat) return { state: s, error: '首家出牌不能过' };
 
   s.played[seat] = [];
   s.passCount += 1;
@@ -380,56 +385,31 @@ export function submitReturnTribute(state, fromSeat, cardId) {
 
 export function runAITurn(state) {
   let s = cloneState(state);
-
-  if (s.phase === PHASE.SKILL_PICK) {
-    s = runAISkills(s);
-    return s;
-  }
-
-  // Resolve AI skill prompts first
-  if (s.skills?.prompt && s.seats[s.skills.prompt.seat]?.isAI) {
+  if (s.phase === PHASE.SKILL_PICK) return runAISkills(s);
+  if (s.phase !== PHASE.PLAY) return s;
+  if (s.skills?.prompt) {
+    if (!s.seats[s.skills.prompt.seat]?.isAI) return s;
     s = runAISkills(s);
     if (s._skillForcePassSeat != null) {
-      const ps = s._skillForcePassSeat;
-      delete s._skillForcePassSeat;
-      return pass(s, ps).state;
+      const seat = s._skillForcePassSeat; delete s._skillForcePassSeat;
+      s = pass(s, seat).state;
     }
-    // If prompt cleared and turn held, advance if needed
-    if (!s.skills.prompt && s.phase === PHASE.PLAY) {
-      // After play-triggered prompt, may need to advance turn
-      const last = s.history[s.history.length - 1];
-      if (last?.action === 'play' && s.currentSeat === last.seat && !s.finished[last.seat]) {
-        s = advanceTurn(s);
-      }
-    }
-    return s;
+    return resumeAfterSkillPrompt(s);
   }
-
   const seat = s.currentSeat;
-  const player = s.seats[seat];
-  if (!player?.isAI) return s;
-
-  if (s.phase === PHASE.PLAY) {
-    // Maybe use an active skill first
-    s = runAISkills(s);
-    if (s._skillForcePassSeat != null) {
-      const ps = s._skillForcePassSeat;
-      delete s._skillForcePassSeat;
-      return pass(s, ps).state;
-    }
-    if (s.skills?.prompt) return s;
-
-    const prev = s.lastCombo && s.lastComboSeat !== seat ? s.lastCombo : null;
-    const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel, {
-      seat,
-      lastComboSeat: s.lastComboSeat,
-    });
-    if (choice.action === 'pass') {
-      return pass(s, seat).state;
-    }
-    return playCards(s, seat, choice.cards).state;
+  if (!s.seats[seat]?.isAI) return s;
+  s = runAISkills(s);
+  if (s._skillForcePassSeat != null) {
+    const from = s._skillForcePassSeat; delete s._skillForcePassSeat;
+    return resumeAfterSkillPrompt(pass(s, from).state);
   }
-  return s;
+  s = resumeAfterSkillPrompt(s);
+  if (s.phase !== PHASE.PLAY || s.skills?.prompt || s.currentSeat !== seat) return s;
+  const prev = s.lastCombo && s.lastComboSeat !== seat ? s.lastCombo : null;
+  const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel, {seat, lastComboSeat: s.lastComboSeat});
+  const result = choice.action === 'pass' ? pass(s, seat) : playCards(s, seat, choice.cards);
+  if (result.error) throw new Error('AI illegal action: ' + result.error);
+  return result.state;
 }
 
 export function runAITribute(state) {
@@ -457,34 +437,51 @@ export function runAITribute(state) {
 
 export function rematchSameRoom(state) {
   let s = cloneState(state);
-  // Keep levels; start next hand with tribute if pending
-  const hasTribute = s.tributeState?.pending?.length && !s.settlement?.matchOver;
   if (s.settlement?.matchOver) {
-    // Reset match levels, keep room — re-pick skills
-    s.level = { us: '2', them: '2' };
-    s.bankLevel = '2';
-    s.playingTeam = 0;
-    s.scores = { us: 0, them: 0 };
-    s.tributeState = null;
+    s.level = {us: '2', them: '2'}; s.bankLevel = '2'; s.playingTeam = 0;
+    s.scores = {us: 0, them: 0}; s.tributeState = null;
     return startMatch(s);
   }
-  // Same match next hand: keep skill groups, refresh uses via startHand
-  return startHand(s, { withTribute: !!hasTribute });
+  return startMatch(s, {withTribute: !!s.tributeState?.pending?.length});
+}
+
+/** Complete every skill action through the same lifecycle in local and online games. */
+export function applySkillAction(state, seat, action) {
+  const result = resolveSkillAction(state, seat, action);
+  if (result.error) return result;
+  let s = result.state;
+  if (result.forcePass) {
+    const p = pass(s, seat);
+    if (p.error) return {state, error: p.error};
+    s = p.state;
+  }
+  return {state: resumeAfterSkillPrompt(s), error: null};
 }
 
 export function resumeAfterSkillPrompt(state) {
   let s = cloneState(state);
-  if (s.skills?.prompt) return s;
   if (s.phase !== PHASE.PLAY) return s;
-  // After resolving prompts that blocked turn advance
-  const last = s.history[s.history.length - 1];
-  if (last?.action === 'play' && s.currentSeat === last.seat && !s.finished[s.currentSeat]) {
-    // Check if we already advanced (current differs from lead after pass chain)
-    // Only advance if passCount wasn't cleared as free lead
-    if (s.lastCombo && s.lastComboSeat === last.seat) {
-      s = advanceTurn(s);
+  s.arranged = s.hands.map(hand => defaultArrange(hand, s.bankLevel));
+  // Discard/gift/cede skills may empty a hand even when it is not that player's turn.
+  for (let seat = 0; seat < 4; seat++) {
+    if (s.seats[seat] && !s.finished[seat] && s.hands[seat].length === 0) {
+      s.finished[seat] = true;
+      s.finishOrder.push(seat);
     }
   }
+  if (s.finishOrder.length >= 3) {
+    const remaining = [0,1,2,3].find(seat => !s.finished[seat]);
+    if (remaining != null) s.finishOrder.push(remaining);
+    return finishHand(s);
+  }
+  if (s.skills?.prompt) return s;
+  const pending = s.skills?.pendingTurn;
+  if (pending != null) {
+    s.skills.pendingTurn = null;
+    s.currentSeat = pending;
+    return advanceTurn(s);
+  }
+  if (s.finished[s.currentSeat]) return advanceTurn(s);
   return s;
 }
 
@@ -507,6 +504,15 @@ export function publicState(state, viewerSeat) {
   if (s.skills?.offered) {
     s.skills.offered = s.skills.offered.map((o, i) => (i === viewerSeat ? o : o.map(() => '???')));
   }
+  // Only the prompt owner may see private cost-card choices.
+  const hidePrompt = p => {
+    if (p && p.seat !== viewerSeat && ['force_a2345', 'cede_lead'].includes(p.kind)) {
+      p.cards = [];
+      p.cardIds = [];
+    }
+  };
+  hidePrompt(s.skills?.prompt);
+  for (const p of s.skills?.promptQueue || []) hidePrompt(p);
   return s;
 }
 

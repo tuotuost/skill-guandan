@@ -1,840 +1,427 @@
-/**
- * Skill Guandan runtime: pick phase, instances, triggers, effects.
- * Classic rules stay in game.js; this layer mutates hands / lead / prompts on top.
- */
-
-import {
-  createCard, sortHand, SUITS, RANKS, RANK_VALUE, cardLabel, isWild,
-} from '../cards.js';
-import { COMBO, analyzeCombo } from '../rules.js';
-import { getGroup, dealSkillOffers } from './catalog.js';
+/** Skill effects shared by the authoritative server and local games. */
+import {createCard, sortHand, SUITS, RANK_VALUE, cardLabel, isWild, tributeStrength} from '../cards.js';
+import {COMBO, analyzeCombo} from '../rules.js';
+import {aiChoosePlay, _test as aiHelpers} from '../ai.js';
+import {getGroup, dealSkillOffers} from './catalog.js';
 
 const POINT_CAP = 5;
-const STAMP_COST = { SJ: 2, BJ: 3, wild: 4 };
+const STAMP_COST = {SJ: 2, BJ: 3, wild: 4};
 const PICK_SECONDS = 15;
 const PROMPT_SECONDS = 12;
-
-let _spawn = 900;
-
-export function spawnCard(rank, suit) {
-  return createCard(rank, suit, _spawn++);
-}
-
-export function spawnWild(levelRank) {
-  return spawnCard(levelRank, 'H');
-}
-
-export function spawnRank(rank) {
-  const suit = SUITS[Math.floor(Math.random() * 4)];
-  return spawnCard(rank, suit);
-}
-
-/** Ranks that appear exactly twice in hand (natural non-joker cards). */
-export function findExactPairRanks(hand) {
+let spawnId = 900;
+const clone = state => JSON.parse(JSON.stringify(state));
+const seatLabel = (s, seat) => s.seats[seat]?.name || '座位' + (seat + 1);
+export const spawnCard = (rank, suit) => createCard(rank, suit, spawnId++);
+export const spawnWild = levelRank => spawnCard(levelRank, 'H');
+export const spawnRank = rank => spawnCard(rank, SUITS[Math.floor(Math.random() * SUITS.length)]);
+export function findExactPairRanks(hand, levelRank) {
   const counts = {};
   for (const c of hand || []) {
-    if (c.isJoker || c.suit === 'BJ' || c.suit === 'SJ') continue;
-    if (!c.rank) continue;
+    if (c.isJoker || (levelRank && isWild(c, levelRank))) continue;
     counts[c.rank] = (counts[c.rank] || 0) + 1;
   }
-  return Object.keys(counts).filter((r) => counts[r] === 2);
+  return Object.keys(counts).filter(rank => counts[rank] === 2);
 }
-
-/** Spawn one card of `rank`, preferring a suit not already held. */
 export function spawnMatchingRank(hand, rank) {
-  const held = new Set(
-    (hand || []).filter((c) => c.rank === rank && !c.isJoker).map((c) => c.suit),
-  );
-  const free = SUITS.filter((s) => !held.has(s));
-  const suit = (free.length ? free : SUITS)[Math.floor(Math.random() * (free.length || SUITS.length))];
-  return spawnCard(rank, suit);
+  const held = new Set(hand.filter(c => c.rank === rank).map(c => c.suit));
+  const free = SUITS.filter(suit => !held.has(suit));
+  const pool = free.length ? free : SUITS;
+  return spawnCard(rank, pool[Math.floor(Math.random() * pool.length)]);
 }
-
 export function emptySkillsState() {
-  return {
-    offered: [[], [], [], []],
-    chosen: [null, null, null, null],
-    pickDeadline: null,
-    instances: [null, null, null, null],
-    points: [0, 0, 0, 0],
-    seenTypes: [],
-    consec: { type: null, count: 0 },
-    banners: [],
-    prompt: null,
-    promptQueue: [],
-    openingDone: [false, false, false, false],
-  };
+  return {offered: [[],[],[],[]], chosen: [null,null,null,null], pickDeadline: null,
+    instances: [null,null,null,null], points: [0,0,0,0], seenTypes: [], banners: [],
+    prompt: null, promptQueue: [], openingDone: [false,false,false,false], pendingTurn: null};
 }
-
 export function beginSkillPick(state, rng = Math.random) {
   const s = clone(state);
   s.skills = emptySkillsState();
   s.skills.offered = dealSkillOffers(rng);
-  s.skills.chosen = [null, null, null, null];
   s.skills.pickDeadline = Date.now() + PICK_SECONDS * 1000;
   s.phase = 'skill_pick';
-  s.message = '请选择技能组（15秒）';
+  s.message = '从2组中选择1组技能（15秒）';
   return s;
 }
-
 export function pickSkillGroup(state, seat, groupId) {
+  const fail = error => ({state, error});
+  if (state.phase !== 'skill_pick') return fail('非选组阶段');
+  if (!Number.isInteger(seat) || seat < 0 || seat > 3) return fail('座位无效');
+  if (state.skills.chosen[seat]) return fail('已选择');
+  if (!state.skills.offered[seat]?.includes(groupId)) return fail('不在可选列表');
   const s = clone(state);
-  if (s.phase !== 'skill_pick') return { state: s, error: '非选组阶段' };
-  if (s.skills.chosen[seat]) return { state: s, error: '已选择' };
-  const offer = s.skills.offered[seat] || [];
-  if (!offer.includes(groupId)) return { state: s, error: '不在可选列表' };
   s.skills.chosen[seat] = groupId;
-  s.message = `${seatLabel(s, seat)} 已选技能组`;
-  return { state: s, error: null };
+  s.message = seatLabel(s, seat) + ' 已选技能组';
+  return {state: s, error: null};
 }
-
-/** AI / timeout: pick first offered group. */
 export function autoPickSkill(state, seat) {
   const offer = state.skills?.offered?.[seat];
-  if (!offer?.length || state.skills.chosen[seat]) {
-    return { state, error: null };
-  }
-  // Prefer groups with active or refill for slightly interesting play
-  const prefer = ['G05', 'G01', 'G02', 'G08', 'G04', 'G06', 'G07'];
-  const id = prefer.find((g) => offer.includes(g)) || offer[0];
-  return pickSkillGroup(state, seat, id);
+  if (!offer?.length || state.skills.chosen[seat]) return {state, error: null};
+  const prefer = ['G07','G09','G03','G04','G05','G02','G01','G08','G06'];
+  return pickSkillGroup(state, seat, prefer.find(id => offer.includes(id)) || offer[0]);
 }
-
 export function autoPickAllPending(state) {
   let s = state;
-  for (let i = 0; i < 4; i++) {
-    if (!s.skills?.chosen?.[i]) {
-      const r = autoPickSkill(s, i);
-      s = r.state;
-    }
-  }
+  for (let seat = 0; seat < 4; seat++) if (!s.skills?.chosen?.[seat]) s = autoPickSkill(s, seat).state;
   return s;
 }
-
-export function allSkillsPicked(state) {
-  return state.skills?.chosen?.every(Boolean);
-}
-
+export const allSkillsPicked = state => !!state.skills?.chosen?.every(Boolean);
 export function materializeInstances(state) {
   const s = clone(state);
-  for (let seat = 0; seat < 4; seat++) {
-    const gid = s.skills.chosen[seat];
-    const group = getGroup(gid);
-    if (!group) {
-      s.skills.instances[seat] = null;
-      continue;
-    }
-    s.skills.instances[seat] = {
-      groupId: group.id,
-      groupName: group.name,
-      skills: group.skills.map((sk) => ({
-        id: sk.id,
-        name: sk.name,
-        text: sk.text,
-        type: sk.type,
-        key: sk.key,
-        icon: sk.icon,
-        hue: sk.hue,
-        usesLeft: sk.uses == null ? null : sk.uses,
-        maxUses: sk.uses,
-      })),
-    };
-  }
-  s.skills.points = [0, 0, 0, 0];
-  s.skills.seenTypes = [];
-  s.skills.consec = { type: null, count: 0 };
-  s.skills.banners = [];
-  s.skills.prompt = null;
-  s.skills.promptQueue = [];
-  s.skills.openingDone = [false, false, false, false];
+  const {offered, chosen, pickDeadline} = s.skills;
+  s.skills = {...emptySkillsState(), offered, chosen, pickDeadline};
+  s.skills.instances = chosen.map(id => {
+    const g = getGroup(id);
+    return g ? {groupId: g.id, groupName: g.name, skills: g.skills.map(sk => ({...sk,
+      usesLeft: sk.uses, maxUses: sk.uses}))} : null;
+  });
   return s;
 }
-
-function seatLabel(state, seat) {
-  return state.seats[seat]?.name || `座位${seat + 1}`;
+const alive = (s, seat) => !!s.seats[seat] && !s.finished[seat];
+const findSkill = (inst, key) => inst?.skills.find(sk => sk.key === key && (sk.usesLeft == null || sk.usesLeft > 0));
+const byId = (inst, id) => inst?.skills.find(sk => sk.id === id);
+const consume = sk => {if (sk.usesLeft != null) sk.usesLeft = Math.max(0, sk.usesLeft - 1);};
+function banner(s, seat, sk, effect) {
+  const text = seatLabel(s, seat) + ' 使用【' + sk.name + '】' + effect;
+  s.skills.banners = [...s.skills.banners.slice(-19), {id: 'b-' + Date.now() + '-' + Math.random(), text, at: Date.now()}];
+  s.message = text;
 }
-
-function clone(state) {
-  return JSON.parse(JSON.stringify(state));
+function give(s, seat, card) {s.hands[seat] = sortHand([...s.hands[seat], card], s.bankLevel);}
+function take(s, seat, ids) {
+  const set = new Set(ids);
+  const cards = s.hands[seat].filter(c => set.has(c.id));
+  s.hands[seat] = s.hands[seat].filter(c => !set.has(c.id));
+  return cards;
 }
-
-function findSkill(inst, key) {
-  if (!inst) return null;
-  return inst.skills.find((sk) => sk.key === key && (sk.usesLeft == null || sk.usesLeft > 0)) || null;
+function enqueue(s, prompt) {
+  const p = {...prompt, deadline: Date.now() + (prompt.seconds || PROMPT_SECONDS) * 1000};
+  if (s.skills.prompt) s.skills.promptQueue.push(p); else s.skills.prompt = p;
 }
-
-function findSkillById(inst, skillId) {
-  if (!inst) return null;
-  return inst.skills.find((sk) => sk.id === skillId) || null;
-}
-
-function consumeUse(sk) {
-  if (sk.usesLeft == null) return;
-  sk.usesLeft = Math.max(0, sk.usesLeft - 1);
-}
-
-function addBanner(s, text) {
-  s.skills.banners = [...(s.skills.banners || []).slice(-8), {
-    id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    text,
-    at: Date.now(),
-  }];
-  s.message = text.replace(/【/g, '【').slice(0, 80);
-}
-
-function giveCard(s, seat, card, reason) {
-  s.hands[seat] = sortHand([...s.hands[seat], card], s.bankLevel);
-  return card;
-}
-
-function takeFromHand(s, seat, cardIds) {
-  const set = new Set(cardIds);
-  const taken = s.hands[seat].filter((c) => set.has(c.id));
-  s.hands[seat] = s.hands[seat].filter((c) => !set.has(c.id));
-  return taken;
-}
-
-function enqueuePrompt(s, prompt) {
-  const p = {
-    ...prompt,
-    deadline: Date.now() + (prompt.seconds || PROMPT_SECONDS) * 1000,
-  };
-  if (!s.skills.prompt) s.skills.prompt = p;
-  else s.skills.promptQueue.push(p);
-}
-
 function nextPrompt(s) {
-  if (s.skills.promptQueue?.length) {
-    s.skills.prompt = s.skills.promptQueue.shift();
-  } else {
-    s.skills.prompt = null;
-  }
+  s.skills.prompt = s.skills.promptQueue.shift() || null;
+  if (s.skills.prompt) s.skills.prompt.deadline = Date.now() + (s.skills.prompt.seconds || PROMPT_SECONDS) * 1000;
 }
-
-function addPoints(s, seat, sk, n = 1) {
-  const before = s.skills.points[seat] || 0;
-  if (before >= POINT_CAP) return 0;
-  const gain = Math.min(n, POINT_CAP - before);
-  s.skills.points[seat] = before + gain;
-  if (sk && sk.usesLeft != null) consumeUse(sk);
-  addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '蓄力'}】获得 ${gain} 点`);
-  return gain;
-}
-
-function tryThresholdRedeem(s, seat) {
+function addPoints(s, seat, sk) {
+  const pts = s.skills.points[seat];
+  if (pts >= POINT_CAP) return;
+  s.skills.points[seat] = pts + 1;
+  consume(sk);
+  banner(s, seat, sk, '获得1点点数');
+  const redeem = findSkill(s.skills.instances[seat], 'threshold_redeem');
+  if (!redeem) return;
   const inst = s.skills.instances[seat];
-  if (!inst) return;
-  const has = inst.skills.some((sk) =>
-    sk.key === 'threshold_redeem' || sk.key === 'pass_point_redeem');
-  if (!has) return;
-  const pts = s.skills.points[seat] || 0;
-  // Redeem once per threshold crossing tracked via flags on instance
-  inst._redeemed3 ||= false;
-  inst._redeemed5 ||= false;
-  if (pts >= 3 && !inst._redeemed3) {
-    inst._redeemed3 = true;
-    const card = spawnRank('A');
-    giveCard(s, seat, card);
-    addBanner(s, `${seatLabel(s, seat)} 使用【印记】获得 ${cardLabel(card)}`);
+  if (pts + 1 >= 3 && !inst.redeemed3) {
+    inst.redeemed3 = true;
+    give(s, seat, spawnRank('A')); give(s, seat, spawnRank('A'));
+    banner(s, seat, redeem, '获得对【A】');
   }
-  if (pts >= 5 && !inst._redeemed5) {
-    inst._redeemed5 = true;
-    const card = spawnWild(s.bankLevel);
-    giveCard(s, seat, card);
-    addBanner(s, `${seatLabel(s, seat)} 使用【印记】获得 逢人配`);
+  if (pts + 1 >= 5 && !inst.redeemed5) {
+    inst.redeemed5 = true;
+    give(s, seat, spawnWild(s.bankLevel));
+    banner(s, seat, redeem, '获得一张【逢人配】级牌');
   }
 }
-
-/**
- * After a successful play — run passive triggers. May set prompt.
- * @returns {{ state, deferred: boolean }} deferred=true if a prompt blocks AI/next
- */
 export function afterPlaySkills(state, actorSeat, combo, playedCards) {
-  let s = clone(state);
-  if (!s.skills?.instances) return { state: s, deferred: false };
-
+  const s = clone(state);
+  if (!s.skills?.instances) return {state: s, deferred: false};
   const type = combo?.type;
-  const isBomb = type === COMBO.BOMB || type === COMBO.STRAIGHT_FLUSH || type === COMBO.JOKER_BOMB;
-  const isStraight = type === COMBO.STRAIGHT;
-  const isFullhouse = type === COMBO.FULLHOUSE;
-
-  // consecutive same type (G09)
-  if (type) {
-    if (s.skills.consec.type === type) s.skills.consec.count += 1;
-    else s.skills.consec = { type, count: 1 };
-  }
-
-  // new combo type points
   if (type && !s.skills.seenTypes.includes(type)) {
     s.skills.seenTypes.push(type);
     for (let seat = 0; seat < 4; seat++) {
-      const inst = s.skills.instances[seat];
-      const sk = findSkill(inst, 'newtype_point');
-      if (sk) {
-        addPoints(s, seat, sk, 1);
-        tryThresholdRedeem(s, seat);
-      }
+      const sk = findSkill(s.skills.instances[seat], 'newtype_point');
+      if (sk && alive(s, seat)) addPoints(s, seat, sk);
     }
   }
-
-  // own straight → wild
-  if (isStraight) {
-    const inst = s.skills.instances[actorSeat];
-    const sk = findSkill(inst, 'own_straight_wild');
-    if (sk) {
-      const card = spawnWild(s.bankLevel);
-      giveCard(s, actorSeat, card);
-      consumeUse(sk);
-      addBanner(s, `${seatLabel(s, actorSeat)} 使用【${sk.name}】获得 逢人配`);
+  if (type === COMBO.STRAIGHT) {
+    const own = findSkill(s.skills.instances[actorSeat], 'own_straight_wild');
+    if (own && alive(s, actorSeat)) {
+      give(s, actorSeat, spawnWild(s.bankLevel)); consume(own);
+      banner(s, actorSeat, own, '获得一张【逢人配】级牌');
     }
-  }
-
-  // others' straight → steal prompt
-  if (isStraight) {
     for (let seat = 0; seat < 4; seat++) {
-      if (seat === actorSeat) continue;
-      const inst = s.skills.instances[seat];
-      const sk = findSkill(inst, 'steal_from_straight');
-      if (!sk) continue;
-      enqueuePrompt(s, {
-        kind: 'steal_from_straight',
-        seat,
-        skillId: sk.id,
-        skillName: sk.name,
-        title: `【${sk.name}】请选择要获得的一张牌`,
-        cardIds: playedCards.map((c) => c.id),
-        cards: playedCards,
-        cancelable: true,
-        seconds: PROMPT_SECONDS,
-      });
+      const sk = findSkill(s.skills.instances[seat], 'steal_from_straight');
+      if (seat === actorSeat || !sk || !alive(s, seat)) continue;
+      enqueue(s, {kind: sk.key, seat, fromSeat: actorSeat, skillId: sk.id, skillName: sk.name,
+        title: sk.name + '：选择顺子中的1张牌（可跳过）', cards: playedCards,
+        cardIds: playedCards.map(c => c.id), max: 1, cancelable: true});
     }
   }
-
-  // fullhouse → rush: extend a random pair in hand to three-of-a-kind
-  if (isFullhouse) {
+  if (type === COMBO.TRIPLE || type === COMBO.FULLHOUSE) {
     for (let seat = 0; seat < 4; seat++) {
-      const inst = s.skills.instances[seat];
-      const sk = findSkill(inst, 'rush_refill');
-      if (!sk) continue;
-      const pairRanks = findExactPairRanks(s.hands[seat] || []);
-      if (!pairRanks.length) continue; // no pair → no trigger, no consume
-      const rank = pairRanks[Math.floor(Math.random() * pairRanks.length)];
+      const sk = findSkill(s.skills.instances[seat], 'rush_refill');
+      if (!sk || !alive(s, seat)) continue;
+      const ranks = findExactPairRanks(s.hands[seat], s.bankLevel);
+      if (!ranks.length) continue;
+      const rank = ranks[Math.floor(Math.random() * ranks.length)];
       const card = spawnMatchingRank(s.hands[seat], rank);
-      giveCard(s, seat, card);
-      consumeUse(sk);
-      addBanner(s, `${seatLabel(s, seat)} 使用【${sk.name}】获得 ${cardLabel(card)}（${rank} 对→三张）`);
+      give(s, seat, card); consume(sk);
+      banner(s, seat, sk, '获得 ' + cardLabel(card) + '（对子补充至三张）');
     }
   }
-
-  // bomb → discard prompt + loot JQK
-  if (isBomb) {
+  if ([COMBO.BOMB,COMBO.STRAIGHT_FLUSH,COMBO.JOKER_BOMB].includes(type)) {
     for (let seat = 0; seat < 4; seat++) {
-      const inst = s.skills.instances[seat];
-      const loot = findSkill(inst, 'bomb_loot_jqk');
-      if (loot) {
-        const r = ['J', 'Q', 'K'][Math.floor(Math.random() * 3)];
-        const card = spawnRank(r);
-        giveCard(s, seat, card);
-        consumeUse(loot);
-        addBanner(s, `${seatLabel(s, seat)} 使用【${loot.name}】获得 ${cardLabel(card)}`);
-      }
-      const disc = findSkill(inst, 'bomb_discard');
-      if (disc && (s.hands[seat]?.length || 0) > 0) {
-        enqueuePrompt(s, {
-          kind: 'bomb_discard',
-          seat,
-          skillId: disc.id,
-          skillName: disc.name,
-          title: `【${disc.name}】请选择弃掉的一张牌`,
-          cancelable: true,
-          seconds: PROMPT_SECONDS,
-        });
-      }
+      const sk = findSkill(s.skills.instances[seat], 'bomb_discard');
+      if (!sk || !alive(s, seat) || !s.hands[seat].length) continue;
+      enqueue(s, {kind: sk.key, seat, skillId: sk.id, skillName: sk.name,
+        title: sk.name + '：选择弃置1张手牌', cancelable: false});
     }
   }
-
-  // G09 wind upgrade after 3 consecutive same type
-  if (s.skills.consec.count >= 3 && s.skills.consec.type) {
-    for (let seat = 0; seat < 4; seat++) {
-      const inst = s.skills.instances[seat];
-      const sk = findSkill(inst, 'wind_upgrade');
-      if (!sk) continue;
-      const hand = s.hands[seat] || [];
-      if (hand.length < 2) continue;
-      const sorted = sortHand(hand, s.bankLevel);
-      const victims = sorted.slice(0, 2);
-      const labels = [];
-      for (const old of victims) {
-        if (old.isJoker) continue;
-        const idx = RANK_VALUE[old.rank];
-        if (idx == null || idx >= RANKS.length - 1) continue;
-        const nextRank = RANKS[idx + 1];
-        s.hands[seat] = s.hands[seat].filter((c) => c.id !== old.id);
-        const neu = spawnCard(nextRank, old.suit);
-        giveCard(s, seat, neu);
-        labels.push(`${cardLabel(old)}→${cardLabel(neu)}`);
-      }
-      if (labels.length) {
-        addBanner(s, `${seatLabel(s, seat)} 使用【${sk.name}】${labels.join('、')}`);
-        // reset streak so it can fire again later
-        s.skills.consec.count = 0;
-      }
-    }
-  }
-
-  return { state: s, deferred: !!s.skills.prompt };
+  return {state: s, deferred: !!s.skills.prompt};
 }
-
-/** After a successful pass. */
 export function afterPassSkills(state, seat) {
-  let s = clone(state);
-  if (!s.skills?.instances) return { state: s, deferred: false };
-  const inst = s.skills.instances[seat];
-  const skPass = findSkill(inst, 'pass_point') || findSkill(inst, 'pass_point_redeem');
-  if (skPass) {
-    addPoints(s, seat, skPass, 1);
-    tryThresholdRedeem(s, seat);
-  }
-  // G01a uses pass_point with uses=5; G16/G18 use pass_point_redeem
-  return { state: s, deferred: !!s.skills.prompt };
+  const s = clone(state);
+  const sk = findSkill(s.skills?.instances?.[seat], 'pass_point');
+  if (sk && alive(s, seat)) addPoints(s, seat, sk);
+  return {state: s, deferred: !!s.skills?.prompt};
 }
-
-/** After cards dealt / play about to start — queue opening gift. */
 export function afterDealSkills(state) {
-  let s = clone(state);
-  if (!s.skills?.instances) return s;
+  const s = clone(state);
   for (let seat = 0; seat < 4; seat++) {
-    const inst = s.skills.instances[seat];
-    const sk = findSkill(inst, 'opening_gift');
-    if (!sk || s.skills.openingDone[seat]) continue;
-    enqueuePrompt(s, {
-      kind: 'opening_gift',
-      seat,
-      skillId: sk.id,
-      skillName: sk.name,
-      title: `【${sk.name}】可选最多 2 张送给一人（可跳过）`,
-      cancelable: true,
-      seconds: 15,
-    });
+    const sk = findSkill(s.skills?.instances?.[seat], 'opening_gift');
+    if (!sk || !alive(s, seat) || s.skills.openingDone[seat]) continue;
+    enqueue(s, {kind: sk.key, seat, skillId: sk.id, skillName: sk.name, seconds: 15,
+      title: sk.name + '：选择最多两张手牌交给一名玩家（可跳过）', max: 2, cancelable: true});
   }
   return s;
 }
-
+export const highQCards = hand => hand.filter(c => c.isJoker || (RANK_VALUE[c.rank] ?? -1) >= RANK_VALUE.Q);
+const validTarget = (s, seat, target) => Number.isInteger(target) && target >= 0 && target < 4 && target !== seat && alive(s, target);
 export function skillEligible(state, seat, skillId) {
-  if (state.phase !== 'play') return { ok: false, reason: '非出牌阶段' };
-  const inst = state.skills?.instances?.[seat];
-  const sk = findSkillById(inst, skillId);
-  if (!sk) return { ok: false, reason: '无此技能' };
-  if (sk.usesLeft != null && sk.usesLeft <= 0) return { ok: false, reason: '次数用尽' };
-  if (sk.type === 'active' && state.currentSeat !== seat) {
-    return { ok: false, reason: '未轮到你' };
-  }
-
+  const no = reason => ({ok: false, reason});
+  if (state.phase !== 'play') return no('非出牌阶段');
+  if (!alive(state, seat)) return no('已出完或座位无效');
+  const sk = byId(state.skills?.instances?.[seat], skillId);
+  if (!sk) return no('无此技能');
+  if (sk.type !== 'active') return no('被动技请等待触发');
+  if (state.skills.prompt) return no('请先处理待确认技能');
+  if (sk.usesLeft != null && sk.usesLeft <= 0) return no('次数用尽');
+  if (state.currentSeat !== seat) return no('未轮到你');
   switch (sk.key) {
-    case 'stamp_buy': {
-      const pts = state.skills.points[seat] || 0;
-      if (pts < 2) return { ok: false, reason: '点数不足（至少 2）' };
-      return { ok: true };
-    }
-    case 'seize_pass': {
-      if (!state.lastCombo || state.lastComboSeat === seat) {
-        return { ok: false, reason: '需在跟牌时使用' };
-      }
-      const cards = state.played[state.lastComboSeat] || [];
-      if (!cards.length) return { ok: false, reason: '无可截牌' };
-      return { ok: true };
-    }
-    case 'force_a2345': {
-      if (!state.lastCombo || state.lastComboSeat == null) {
-        return { ok: false, reason: '场上无刚出牌' };
-      }
-      const hand = state.hands[seat] || [];
-      const hi = hand.filter((c) => !c.isJoker && (RANK_VALUE[c.rank] ?? -1) >= RANK_VALUE.Q);
-      if (hi.length < 3) return { ok: false, reason: '需要 3 张≥Q 的牌' };
-      return { ok: true };
-    }
-    case 'cede_lead': {
-      const free = !state.lastCombo || state.lastComboSeat === seat;
-      if (!free && state.leadSeat !== seat) {
-        // must have lead / free play right
-      }
-      if (state.currentSeat !== seat) return { ok: false, reason: '未轮到' };
-      if (state.lastCombo && state.lastComboSeat !== seat) {
-        return { ok: false, reason: '需有牌权（自由出牌）' };
-      }
-      if ((state.hands[seat] || []).length < 2) return { ok: false, reason: '牌不足' };
-      return { ok: true };
-    }
-    case 'opening_gift':
-      return { ok: true };
-    default:
-      if (sk.type === 'active') return { ok: true };
-      return { ok: false, reason: '被动技请等待触发' };
+    case 'stamp_buy': if (state.skills.points[seat] < 2) return no('点数不足（至少2）'); break;
+    case 'random_jqk': break;
+    case 'seize_pass':
+    case 'force_a2345':
+      if (!state.lastCombo || state.lastComboSeat == null || state.lastComboSeat === seat) return no('需在压牌时使用');
+      if (sk.key === 'seize_pass' && !state.played[state.lastComboSeat]?.length) return no('无可选牌');
+      if (sk.key === 'force_a2345' && highQCards(state.hands[seat]).length < 3) return no('需要3张大于等于Q的牌');
+      break;
+    case 'cede_lead':
+      if (state.lastCombo && state.lastComboSeat !== seat) return no('需拥有牌权（自由出牌）');
+      if (state.hands[seat].length < 2) return no('需要至少2张手牌');
+      if (![0,1,2,3].some(target => validTarget(state, seat, target))) return no('无可接权玩家');
+      break;
+    default: return no('未知主动技');
   }
+  return {ok: true};
 }
-
-/**
- * Confirm / resolve skill prompt or active activation.
- * payload varies by kind.
- */
-export function resolveSkillAction(state, seat, action) {
-  let s = clone(state);
-  const { kind } = action;
-
-  // Active skills started by player (not from prompt queue)
-  if (kind === 'activate') {
-    const skillId = action.skillId;
-    const check = skillEligible(s, seat, skillId);
-    if (!check.ok) return { state: s, error: check.reason };
-    const inst = s.skills.instances[seat];
-    const sk = findSkillById(inst, skillId);
-
+export function resolveSkillAction(state, seat, action = {}) {
+  const fail = error => ({state, error});
+  const s = clone(state);
+  if (!s.skills || s.phase !== 'play') return fail('非出牌阶段');
+  if (action.kind === 'activate') {
+    const check = skillEligible(s, seat, action.skillId);
+    if (!check.ok) return fail(check.reason);
+    const sk = byId(s.skills.instances[seat], action.skillId);
+    if (sk.key === 'random_jqk') {
+      const card = spawnRank(['J','Q','K'][Math.floor(Math.random() * 3)]);
+      give(s, seat, card); consume(sk); banner(s, seat, sk, '获得 ' + cardLabel(card));
+      return {state: s, error: null};
+    }
+    const p = {kind: sk.key, seat, skillId: sk.id, skillName: sk.name, cancelable: true};
     if (sk.key === 'stamp_buy') {
-      enqueuePrompt(s, {
-        kind: 'stamp_buy',
-        seat,
-        skillId: sk.id,
-        skillName: sk.name,
-        title: `【${sk.name}】选择生成：小王(2)/大王(3)/配(4)`,
-        options: [
-          { id: 'SJ', label: '小王', cost: STAMP_COST.SJ },
-          { id: 'BJ', label: '大王', cost: STAMP_COST.BJ },
-          { id: 'wild', label: '逢人配', cost: STAMP_COST.wild },
-        ],
-        cancelable: true,
-        seconds: PROMPT_SECONDS,
-      });
-      return { state: s, error: null };
+      p.title = sk.name + '：选择获得的牌';
+      p.options = [{id: 'SJ', label: '小王', cost: 2}, {id: 'BJ', label: '大王', cost: 3}, {id: 'wild', label: '逢人配', cost: 4}];
+    } else if (sk.key === 'seize_pass') {
+      p.fromSeat = s.lastComboSeat; p.cards = s.played[p.fromSeat];
+      p.cardIds = p.cards.map(c => c.id); p.max = 2;
+      p.title = sk.name + '：选择至多2张牌，然后跳过压牌';
+    } else if (sk.key === 'force_a2345') {
+      p.fromSeat = s.lastComboSeat; p.cards = highQCards(s.hands[seat]); p.max = 3;
+      p.title = sk.name + '：选择弃置3张大于等于Q的牌';
+    } else if (sk.key === 'cede_lead') {
+      p.cards = sortHand(s.hands[seat], s.bankLevel).slice(-2);
+      p.title = sk.name + '：自动弃置最大的2张牌，选择接权玩家';
     }
-
-    if (sk.key === 'seize_pass') {
-      const from = s.lastComboSeat;
-      const cards = s.played[from] || [];
-      enqueuePrompt(s, {
-        kind: 'seize_pass',
-        seat,
-        skillId: sk.id,
-        skillName: sk.name,
-        title: `【${sk.name}】选择最多 2 张截取`,
-        cards,
-        cardIds: cards.map((c) => c.id),
-        max: 2,
-        cancelable: true,
-        seconds: PROMPT_SECONDS,
-      });
-      return { state: s, error: null };
-    }
-
-    if (sk.key === 'force_a2345') {
-      enqueuePrompt(s, {
-        kind: 'force_a2345',
-        seat,
-        skillId: sk.id,
-        skillName: sk.name,
-        title: `【${sk.name}】选择弃掉的 3 张≥Q`,
-        cancelable: true,
-        seconds: PROMPT_SECONDS,
-      });
-      return { state: s, error: null };
-    }
-
-    if (sk.key === 'cede_lead') {
-      enqueuePrompt(s, {
-        kind: 'cede_lead',
-        seat,
-        skillId: sk.id,
-        skillName: sk.name,
-        title: `【${sk.name}】弃两张最大并指定接权玩家`,
-        cancelable: true,
-        seconds: PROMPT_SECONDS,
-      });
-      return { state: s, error: null };
-    }
-
-    if (sk.key === 'opening_gift') {
-      enqueuePrompt(s, {
-        kind: 'opening_gift',
-        seat,
-        skillId: sk.id,
-        skillName: sk.name,
-        title: `【${sk.name}】可选最多 2 张送给一人`,
-        cancelable: true,
-        seconds: 15,
-      });
-      return { state: s, error: null };
-    }
-
-    return { state: s, error: '无法发动' };
+    enqueue(s, p);
+    return {state: s, error: null};
   }
-
-  // Resolving current prompt
-  const prompt = s.skills.prompt;
-  if (!prompt || prompt.seat !== seat) {
-    return { state: s, error: '无待处理技能' };
-  }
+  const p = s.skills.prompt;
+  if (!p || p.seat !== seat) return fail('无待处理技能');
+  const sk = byId(s.skills.instances[seat], p.skillId);
+  if (!sk || (sk.usesLeft != null && sk.usesLeft <= 0)) return fail('技能次数已用尽');
   if (action.kind === 'cancel' || action.cancel) {
-    // still consume for some? design: cancelable passives don't consume
+    // A mandatory discard times out to a legal automatic choice, never a skipped effect.
+    if (p.cancelable === false) return resolveSkillAction(state, seat, aiPromptAction(state, p));
+    if (p.kind === 'opening_gift') {s.skills.openingDone[seat] = true; consume(sk);}
     nextPrompt(s);
-    return { state: s, error: null };
+    return {state: s, error: null};
   }
-
-  const inst = s.skills.instances[seat];
-  const sk = findSkillById(inst, prompt.skillId);
-
-  if (prompt.kind === 'stamp_buy') {
-    const opt = action.option || action.choice;
+  if (action.kind !== 'confirm') return fail('无效技能动作');
+  const ids = action.cardIds || (action.cardId ? [action.cardId] : []);
+  if (!Array.isArray(ids) || new Set(ids).size !== ids.length) return fail('不能重复选择同一张牌');
+  if (p.kind === 'stamp_buy') {
+    const opt = action.option;
     const cost = STAMP_COST[opt];
-    if (!cost) return { state: s, error: '选项无效' };
-    if ((s.skills.points[seat] || 0) < cost) return { state: s, error: '点数不足' };
+    if (!cost || s.skills.points[seat] < cost) return fail('点数不足或选项无效');
     s.skills.points[seat] -= cost;
-    let card;
-    if (opt === 'SJ') card = spawnCard('SJ', 'SJ');
-    else if (opt === 'BJ') card = spawnCard('BJ', 'BJ');
-    else card = spawnWild(s.bankLevel);
-    giveCard(s, seat, card);
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '印牌'}】获得 ${cardLabel(card)}`);
+    const card = opt === 'wild' ? spawnWild(s.bankLevel) : spawnCard(opt, opt);
+    give(s, seat, card); consume(sk); banner(s, seat, sk, '获得 ' + cardLabel(card));
+  } else if (p.kind === 'bomb_discard') {
+    if (ids.length !== 1) return fail('请选择弃置1张手牌');
+    const card = s.hands[seat].find(c => c.id === ids[0]);
+    if (!card) return fail('手牌不匹配');
+    take(s, seat, ids); consume(sk); banner(s, seat, sk, '弃置 ' + cardLabel(card));
+  } else if (p.kind === 'steal_from_straight' || p.kind === 'seize_pass') {
+    const max = p.kind === 'steal_from_straight' ? 1 : 2;
+    if (ids.length > max || (p.kind === 'steal_from_straight' && ids.length !== 1)) return fail('所选牌数量不符合技能规则');
+    if (s.lastComboSeat !== p.fromSeat || !s.lastCombo) return fail('上一手牌已失效');
+    const pool = s.played[p.fromSeat] || [];
+    const cards = ids.map(id => pool.find(c => c.id === id && p.cardIds.includes(id)));
+    if (cards.some(c => !c)) return fail('所选牌不在上一手牌中');
+    s.played[p.fromSeat] = pool.filter(c => !ids.includes(c.id));
+    // Keep the combo type/size/rank as the comparison snapshot, even when cards are acquired.
+    if (s.lastCombo.cards) s.lastCombo.cards = s.lastCombo.cards.filter(c => !ids.includes(c.id));
+    for (const card of cards) give(s, seat, card);
+    consume(sk); banner(s, seat, sk, '获得 ' + cards.map(cardLabel).join('、'));
     nextPrompt(s);
-    return { state: s, error: null };
-  }
-
-  if (prompt.kind === 'steal_from_straight') {
-    const cardId = action.cardId || (action.cardIds || [])[0];
-    const fromSeat = s.lastComboSeat;
-    const pool = s.played[fromSeat] || [];
-    const card = pool.find((c) => c.id === cardId);
-    if (!card) return { state: s, error: '请选择一张牌' };
-    s.played[fromSeat] = pool.filter((c) => c.id !== cardId);
-    // Also patch lastCombo.cards if present
-    if (s.lastCombo?.cards) {
-      s.lastCombo.cards = s.lastCombo.cards.filter((c) => c.id !== cardId);
-    }
-    giveCard(s, seat, card);
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '牵羊'}】获得 ${cardLabel(card)}`);
-    nextPrompt(s);
-    return { state: s, error: null };
-  }
-
-  if (prompt.kind === 'bomb_discard') {
-    const cardId = action.cardId || (action.cardIds || [])[0];
-    const card = (s.hands[seat] || []).find((c) => c.id === cardId);
-    if (!card) return { state: s, error: '请选择弃牌' };
-    takeFromHand(s, seat, [cardId]);
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '炸影'}】失去 ${cardLabel(card)}`);
-    nextPrompt(s);
-    return { state: s, error: null };
-  }
-
-  if (prompt.kind === 'seize_pass') {
-    const ids = (action.cardIds || []).slice(0, 2);
-    const from = s.lastComboSeat;
-    const pool = s.played[from] || [];
-    const taken = [];
-    for (const id of ids) {
-      const c = pool.find((x) => x.id === id);
-      if (c) taken.push(c);
-    }
-    if (!taken.length) return { state: s, error: '请选择牌' };
-    const takeIds = new Set(taken.map((c) => c.id));
-    s.played[from] = pool.filter((c) => !takeIds.has(c.id));
-    for (const c of taken) giveCard(s, seat, c);
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '夺权'}】获得 ${taken.map(cardLabel).join('、')}`);
-    nextPrompt(s);
-    // Force pass for this seat
-    return { state: s, error: null, forcePass: true };
-  }
-
-  if (prompt.kind === 'force_a2345') {
-    const ids = action.cardIds || [];
-    if (ids.length !== 3) return { state: s, error: '须弃 3 张' };
-    const hand = s.hands[seat] || [];
-    const cards = ids.map((id) => hand.find((c) => c.id === id));
-    if (cards.some((c) => !c)) return { state: s, error: '手牌不匹配' };
-    if (cards.some((c) => c.isJoker || (RANK_VALUE[c.rank] ?? -1) < RANK_VALUE.Q)) {
-      return { state: s, error: '须为点数≥Q' };
-    }
-    takeFromHand(s, seat, ids);
-    const fake = [
-      spawnCard('A', 'S'),
-      spawnCard('2', 'H'),
-      spawnCard('3', 'C'),
-      spawnCard('4', 'D'),
-      spawnCard('5', 'S'),
-    ];
-    const from = s.lastComboSeat;
-    s.played = [[], [], [], []];
-    s.played[from] = fake;
-    const combo = analyzeCombo(fake, s.bankLevel);
-    s.lastCombo = combo;
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '改型'}】将牌型改为 A2345 顺`);
-    nextPrompt(s);
-    return { state: s, error: null };
-  }
-
-  if (prompt.kind === 'cede_lead') {
-    const target = action.targetSeat;
-    if (target == null || target === seat || target < 0 || target > 3) {
-      return { state: s, error: '请指定接权玩家' };
-    }
-    if (s.finished[target]) return { state: s, error: '对方已出完' };
-    const hand = sortHand(s.hands[seat] || [], s.bankLevel).slice().reverse();
-    if (hand.length < 2) return { state: s, error: '牌不足' };
-    const drop = hand.slice(0, 2);
-    takeFromHand(s, seat, drop.map((c) => c.id));
-    s.lastCombo = null;
-    s.lastComboSeat = null;
+    return {state: s, error: null, forcePass: p.kind === 'seize_pass'};
+  } else if (p.kind === 'force_a2345') {
+    if (ids.length !== 3) return fail('须弃置3张牌');
+    const pool = highQCards(s.hands[seat]);
+    if (ids.some(id => !pool.some(c => c.id === id))) return fail('须选择3张大于等于Q的手牌');
+    if (s.lastComboSeat !== p.fromSeat || !s.lastCombo) return fail('上一手牌已失效');
+    take(s, seat, ids);
+    const fake = ['A','2','3','4','5'].map((rank, i) => spawnCard(rank, ['S','C','D','S','C'][i]));
+    s.played = [[],[],[],[]]; s.played[p.fromSeat] = fake;
+    s.lastCombo = analyzeCombo(fake, s.bankLevel);
     s.passCount = 0;
-    s.leadSeat = target;
-    s.currentSeat = target;
-    s.played = [[], [], [], []];
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '让权'}】将牌权交给 ${seatLabel(s, target)}`);
-    s.skills.openingDone[seat] = true;
-    nextPrompt(s);
-    return { state: s, error: null };
-  }
-
-  if (prompt.kind === 'opening_gift') {
-    const ids = (action.cardIds || []).slice(0, 2);
-    const target = action.targetSeat;
-    s.skills.openingDone[seat] = true;
-    if (!ids.length || target == null) {
-      // skip
-      if (sk) consumeUse(sk);
-      nextPrompt(s);
-      return { state: s, error: null };
-    }
-    if (target === seat) return { state: s, error: '不能送给自己' };
-    const taken = takeFromHand(s, seat, ids);
-    if (taken.length !== ids.length) return { state: s, error: '手牌不匹配' };
-    for (const c of taken) giveCard(s, target, c);
-    if (sk) consumeUse(sk);
-    addBanner(s, `${seatLabel(s, seat)} 使用【${sk?.name || '馈赠'}】送给 ${seatLabel(s, target)} ${taken.map(cardLabel).join('、')}`);
-    nextPrompt(s);
-    return { state: s, error: null };
-  }
-
-  return { state: s, error: '未知技能动作' };
+    consume(sk); banner(s, seat, sk, '将上一手牌变成【A2345】顺子');
+  } else if (p.kind === 'cede_lead') {
+    if (!validTarget(s, seat, action.targetSeat)) return fail('请选择其他未出完的玩家');
+    const cards = sortHand(s.hands[seat], s.bankLevel).slice(-2);
+    if (cards.length !== 2 || (s.lastCombo && s.lastComboSeat !== seat)) return fail('牌权或手牌已失效');
+    take(s, seat, cards.map(c => c.id));
+    s.lastCombo = null; s.lastComboSeat = null; s.passCount = 0;
+    s.played = [[],[],[],[]]; s.currentSeat = action.targetSeat; s.leadSeat = action.targetSeat;
+    s.skills.pendingTurn = null;
+    consume(sk); banner(s, seat, sk, '弃置 ' + cards.map(cardLabel).join('、') + '，将牌权交给 ' + seatLabel(s, action.targetSeat));
+  } else if (p.kind === 'opening_gift') {
+    if (ids.length > 2) return fail('最多交出2张牌');
+    if (ids.length && !validTarget(s, seat, action.targetSeat)) return fail('请选择其他玩家');
+    if (ids.some(id => !s.hands[seat].some(c => c.id === id))) return fail('手牌不匹配');
+    const cards = take(s, seat, ids);
+    for (const card of cards) give(s, action.targetSeat, card);
+    consume(sk); s.skills.openingDone[seat] = true;
+    if (cards.length) banner(s, seat, sk, '将 ' + cards.map(cardLabel).join('、') + ' 交给 ' + seatLabel(s, action.targetSeat));
+  } else return fail('未知技能动作');
+  nextPrompt(s);
+  return {state: s, error: null};
 }
 
-/** Simple AI: auto-resolve or cancel prompts; rarely use actives. */
+/** Deterministic skill-aware decisions: no random cancellation or unimplemented actives. */
+function cardUtility(s, seat, card) {
+  if (isWild(card, s.bankLevel)) return 100;
+  if (card.isJoker) return card.suit === 'BJ' ? 85 : 80;
+  const count = s.hands[seat].filter(c => c.rank === card.rank && !isWild(c, s.bankLevel)).length;
+  return count * 15 + tributeStrength(card, s.bankLevel) / 100;
+}
+function unwantedCards(s, seat) {
+  const hand = s.hands[seat];
+  return hand.slice().sort((a, b) => cardUtility(s, seat, a) - cardUtility(s, seat, b));
+}
+function aiPromptAction(s, p) {
+  const seat = p.seat;
+  if (p.kind === 'bomb_discard') {
+    const card = unwantedCards(s, seat)[0];
+    return card ? {kind: 'confirm', cardId: card.id} : {kind: 'cancel'};
+  }
+  if (p.kind === 'steal_from_straight' || p.kind === 'seize_pass') {
+    const cards = (s.played[p.fromSeat] || []).filter(c => p.cardIds.includes(c.id))
+      .sort((a, b) => cardUtility(s, seat, b) - cardUtility(s, seat, a));
+    const count = p.kind === 'seize_pass' ? Math.min(2, cards.length) : 1;
+    return cards.length ? {kind: 'confirm', cardIds: cards.slice(0, count).map(c => c.id)} : {kind: 'cancel'};
+  }
+  if (p.kind === 'opening_gift') {
+    const opponents = [0,1,2,3].filter(i => validTarget(s, seat, i) && i % 2 !== seat % 2)
+      .sort((a,b) => s.hands[b].length - s.hands[a].length);
+    const targetSeat = opponents[0] ?? [0,1,2,3].find(i => validTarget(s, seat, i));
+    if (targetSeat == null) return {kind: 'cancel'};
+    return {kind: 'confirm', targetSeat, cardIds: unwantedCards(s, seat).slice(0, 2).map(c => c.id)};
+  }
+  if (p.kind === 'stamp_buy') {
+    const pts = s.skills.points[seat];
+    return {kind: 'confirm', option: pts >= 4 ? 'wild' : pts >= 3 ? 'BJ' : 'SJ'};
+  }
+  if (p.kind === 'force_a2345') {
+    const cards = highQCards(s.hands[seat]).sort((a,b) => tributeStrength(a, s.bankLevel) - tributeStrength(b, s.bankLevel));
+    return {kind: 'confirm', cardIds: cards.slice(0, 3).map(c => c.id)};
+  }
+  if (p.kind === 'cede_lead') {
+    const partner = (seat + 2) % 4;
+    const targetSeat = validTarget(s, seat, partner) ? partner : [0,1,2,3].find(i => validTarget(s, seat, i));
+    return targetSeat == null ? {kind: 'cancel'} : {kind: 'confirm', targetSeat};
+  }
+  return {kind: 'cancel'};
+}
+function shouldUse(s, seat, sk) {
+  const prev = s.lastComboSeat === seat ? null : s.lastCombo;
+  if (sk.key === 'stamp_buy' || sk.key === 'random_jqk') return true;
+  const choice = aiChoosePlay(s.hands[seat], prev, s.bankLevel, {seat, lastComboSeat: s.lastComboSeat});
+  if (sk.key === 'cede_lead') {
+    // Avoid throwing away a hand that can already be played out normally.
+    const canFinish = aiHelpers.findLeadingPlays(s.hands[seat], s.bankLevel).some(p => p.cards.length === s.hands[seat].length);
+    return !canFinish || s.hands[seat].length === 2;
+  }
+  if (choice.action === 'play' && choice.cards.length === s.hands[seat].length) return false;
+  if (sk.key === 'seize_pass') {
+    return choice.action === 'pass' || s.played[s.lastComboSeat].some(c => cardUtility(s, seat, c) >= 30);
+  }
+  if (sk.key === 'force_a2345') {
+    if (s.lastComboSeat % 2 === seat % 2) return false;
+    const costs = highQCards(s.hands[seat]).slice().sort((a,b) => tributeStrength(a,s.bankLevel)-tributeStrength(b,s.bankLevel)).slice(0,3);
+    const rest = s.hands[seat].filter(c => !costs.some(x => x.id === c.id));
+    if (!rest.length) return true;
+    const lowStraight = {type: COMBO.STRAIGHT, rank: '5', size: 5, power: 0, meta: {low: 'A'}};
+    const follow = aiChoosePlay(rest, lowStraight, s.bankLevel, {seat, lastComboSeat: s.lastComboSeat});
+    return follow.action === 'play' || choice.action === 'pass';
+  }
+  return false;
+}
 export function runAISkills(state) {
   let s = clone(state);
   if (!s.skills) return s;
-
-  // Skill pick
   if (s.phase === 'skill_pick') {
-    for (let i = 0; i < 4; i++) {
-      if (!s.skills.chosen[i] && s.seats[i]?.isAI) {
-        s = autoPickSkill(s, i).state;
-      }
-    }
+    for (let seat = 0; seat < 4; seat++) if (s.seats[seat]?.isAI && !s.skills.chosen[seat]) s = autoPickSkill(s, seat).state;
     return s;
   }
-
-  // Prompt for AI seat
-  const prompt = s.skills.prompt;
-  if (prompt && s.seats[prompt.seat]?.isAI) {
-    const r = aiResolvePrompt(s, prompt);
+  if (s.skills.prompt) {
+    if (!s.seats[s.skills.prompt.seat]?.isAI) return s;
+    const seat = s.skills.prompt.seat;
+    let r = resolveSkillAction(s, seat, aiPromptAction(s, s.skills.prompt));
+    // A stale optional prompt must never deadlock the game.
+    if (r.error) r = resolveSkillAction(s, seat, {kind: 'cancel'});
+    if (r.forcePass) r.state._skillForcePassSeat = seat;
+    return r.state;
+  }
+  const seat = s.currentSeat;
+  if (s.phase !== 'play' || !s.seats[seat]?.isAI || !alive(s, seat)) return s;
+  for (const sk of s.skills.instances[seat]?.skills || []) {
+    if (!skillEligible(s, seat, sk.id).ok || !shouldUse(s, seat, sk)) continue;
+    let r = resolveSkillAction(s, seat, {kind: 'activate', skillId: sk.id});
+    if (r.error) continue;
     s = r.state;
-    if (r.forcePass) {
-      // caller should pass — mark
-      s._skillForcePassSeat = prompt.seat;
+    if (s.skills.prompt) {
+      r = resolveSkillAction(s, seat, aiPromptAction(s, s.skills.prompt));
+      if (r.error) r = resolveSkillAction(s, seat, {kind: 'cancel'});
+      s = r.state;
+      if (r.forcePass) s._skillForcePassSeat = seat;
     }
     return s;
   }
-
-  // Active skills on AI turn (simple)
-  if (s.phase === 'play' && s.seats[s.currentSeat]?.isAI && !s.skills.prompt) {
-    const seat = s.currentSeat;
-    const inst = s.skills.instances[seat];
-    if (!inst) return s;
-    for (const sk of inst.skills) {
-      if (sk.type !== 'active') continue;
-      if (sk.usesLeft != null && sk.usesLeft <= 0) continue;
-      const el = skillEligible(s, seat, sk.id);
-      if (!el.ok) continue;
-      // stamp_buy if points >= 4
-      if (sk.key === 'stamp_buy' && (s.skills.points[seat] || 0) >= 4) {
-        let r = resolveSkillAction(s, seat, { kind: 'activate', skillId: sk.id });
-        s = r.state;
-        if (s.skills.prompt?.kind === 'stamp_buy') {
-          r = resolveSkillAction(s, seat, { kind: 'confirm', option: 'wild' });
-          s = r.state;
-        }
-        return s;
-      }
-      // seize once if following and last has ≥1
-      if (sk.key === 'seize_pass' && Math.random() < 0.35) {
-        let r = resolveSkillAction(s, seat, { kind: 'activate', skillId: sk.id });
-        s = r.state;
-        if (s.skills.prompt?.kind === 'seize_pass') {
-          const cards = s.skills.prompt.cards || [];
-          const pick = cards.slice(0, Math.min(2, cards.length)).map((c) => c.id);
-          r = resolveSkillAction(s, seat, { kind: 'confirm', cardIds: pick });
-          s = r.state;
-          if (r.forcePass) s._skillForcePassSeat = seat;
-        }
-        return s;
-      }
-    }
-  }
-
   return s;
 }
-
-function aiResolvePrompt(s, prompt) {
-  const seat = prompt.seat;
-  if (prompt.kind === 'steal_from_straight') {
-    const cards = prompt.cards || [];
-    // take highest
-    const sorted = cards.slice().sort((a, b) => (RANK_VALUE[b.rank] || 0) - (RANK_VALUE[a.rank] || 0));
-    const card = sorted[0];
-    if (!card) return resolveSkillAction(s, seat, { kind: 'cancel' });
-    return resolveSkillAction(s, seat, { kind: 'confirm', cardId: card.id });
-  }
-  if (prompt.kind === 'bomb_discard') {
-    const hand = sortHand(s.hands[seat] || [], s.bankLevel);
-    const card = hand[0];
-    if (!card) return resolveSkillAction(s, seat, { kind: 'cancel' });
-    // AI often cancels to keep cards
-    if (Math.random() < 0.4) return resolveSkillAction(s, seat, { kind: 'cancel' });
-    return resolveSkillAction(s, seat, { kind: 'confirm', cardId: card.id });
-  }
-  if (prompt.kind === 'opening_gift') {
-    // skip
-    return resolveSkillAction(s, seat, { kind: 'cancel' });
-  }
-  if (prompt.kind === 'stamp_buy') {
-    const pts = s.skills.points[seat] || 0;
-    const opt = pts >= 4 ? 'wild' : pts >= 3 ? 'BJ' : pts >= 2 ? 'SJ' : null;
-    if (!opt) return resolveSkillAction(s, seat, { kind: 'cancel' });
-    return resolveSkillAction(s, seat, { kind: 'confirm', option: opt });
-  }
-  if (prompt.kind === 'seize_pass') {
-    const cards = (prompt.cards || []).slice(0, 2);
-    if (!cards.length) return resolveSkillAction(s, seat, { kind: 'cancel' });
-    return resolveSkillAction(s, seat, { kind: 'confirm', cardIds: cards.map((c) => c.id) });
-  }
-  if (prompt.kind === 'force_a2345' || prompt.kind === 'cede_lead') {
-    return resolveSkillAction(s, seat, { kind: 'cancel' });
-  }
-  return resolveSkillAction(s, seat, { kind: 'cancel' });
-}
-
 export function clearSkillPointsOnSettle(state) {
   const s = clone(state);
-  if (s.skills) {
-    s.skills.points = [0, 0, 0, 0];
-    s.skills.prompt = null;
-    s.skills.promptQueue = [];
-    s.skills.banners = [];
-  }
+  if (s.skills) {s.skills.points = [0,0,0,0]; s.skills.prompt = null; s.skills.promptQueue = []; s.skills.pendingTurn = null;}
   return s;
 }
-
-export { PICK_SECONDS, PROMPT_SECONDS, STAMP_COST, POINT_CAP };
+export {PICK_SECONDS, PROMPT_SECONDS, STAMP_COST, POINT_CAP};

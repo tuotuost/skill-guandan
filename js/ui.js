@@ -123,7 +123,7 @@ export function renderSkillPick(state, ui) {
     card.dataset.groupId = gid;
     card.disabled = !!chosen;
     let lines = group.skills.map((sk) =>
-      `<div class="sk-line"><strong>【${escapeHtml(sk.name)}】</strong>${escapeHtml(sk.text)}</div>`).join('');
+      `<div class="sk-line">${escapeHtml(sk.text)}</div>`).join('');
     card.innerHTML = `<div class="gname">${escapeHtml(group.name)}</div>${lines}`;
     row.appendChild(card);
   }
@@ -161,7 +161,7 @@ export function renderTable(state, ui) {
 
   const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
   const blocked = !!state.skills?.prompt;
-  const canPass = isMine && !!state.lastCombo && !blocked;
+  const canPass = isMine && !!state.lastCombo && state.lastComboSeat !== state.localSeat && !blocked;
   $('#btn-play').disabled = !isMine || blocked;
   $('#btn-pass').disabled = !canPass;
   $('#btn-hint').disabled = !isMine || blocked;
@@ -325,7 +325,7 @@ export function showSkillDesc(state, seat, skillId) {
   const sk = inst?.skills?.find((x) => x.id === skillId);
   if (!sk) return;
   const panel = $('#skill-desc-panel');
-  $('#skill-desc-title').textContent = `${sk.name} · ${inst.groupName || ''}`;
+  $('#skill-desc-title').textContent = inst.groupName || sk.name;
   $('#skill-desc-body').textContent = sk.text;
   const uses = sk.usesLeft == null ? '不限' : `${sk.usesLeft}/${sk.maxUses ?? sk.usesLeft}`;
   $('#skill-desc-meta').textContent = `${sk.type === 'active' ? '主动' : '被动'} · 剩余 ${uses} · ${seatName(state, seat)}`;
@@ -344,6 +344,7 @@ function renderSkillConfirm(state, ui) {
     return;
   }
   panel.classList.remove('hidden');
+  $('#btn-skill-cancel').classList.toggle('hidden', prompt.cancelable === false);
   $('#skill-confirm-title').textContent = prompt.title || `【${prompt.skillName || '技能'}】`;
   const body = $('#skill-confirm-body');
   body.innerHTML = '';
@@ -372,16 +373,16 @@ function renderSkillConfirm(state, ui) {
       body.appendChild(el);
     }
   } else if (prompt.kind === 'bomb_discard' || prompt.kind === 'force_a2345' || prompt.kind === 'opening_gift' || prompt.kind === 'cede_lead') {
-    const hand = state.hands[state.localSeat] || [];
+    const hand = ['force_a2345', 'cede_lead'].includes(prompt.kind) ? (prompt.cards || []) : (state.hands[state.localSeat] || []);
     const selected = new Set(draft.cardIds || (draft.cardId ? [draft.cardId] : []));
     for (const c of hand) {
       const el = renderCard(c, {
-        selectable: true,
-        selected: selected.has(c.id),
+        selectable: prompt.kind !== 'cede_lead',
+        selected: prompt.kind === 'cede_lead' || selected.has(c.id),
         levelRank: state.bankLevel,
         tiny: true,
       });
-      el.dataset.promptCard = c.id;
+      if (prompt.kind !== 'cede_lead') el.dataset.promptCard = c.id;
       body.appendChild(el);
     }
     if (prompt.kind === 'opening_gift' || prompt.kind === 'cede_lead') {
