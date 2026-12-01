@@ -13,6 +13,7 @@
     "test:ui": "node --test scripts/ui-regression.mjs",
     "test:mobile": "node --test scripts/mobile-smoke.mjs",
     "test:mobile:lan": "node scripts/mobile-lan-smoke.mjs",
+    "test:cloud": "node scripts/cloud-smoke.mjs",
     "test:reward:lan": "node scripts/reward-lan-smoke.mjs",
     "test:turn-limit": "node --test scripts/turn-limit-smoke.mjs",
     "test:turn-limit:lan": "node scripts/turn-limit-lan-smoke.mjs",
