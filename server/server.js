@@ -22,6 +22,12 @@ import {createTurnClock, syncTurnClock, createAIClock, aiWaitForState} from '../
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(path.join(__dirname, '..'));
 const PORT = Number(process.env.PORT || 3080);
+/**
+ * A phone may lose its socket while the screen is locked or Wi-Fi is switching.
+ * Keep the seat for this long before releasing it. Overridable for tests.
+ */
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS || 90000);
+const LOBBY_GRACE_MS = Number(process.env.LOBBY_GRACE_MS || 15000);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -38,6 +44,8 @@ const MIME = {
 const rooms = new Map();
 /** playerId -> ws */
 const sockets = new Map();
+/** playerId -> grace timer, while a disconnected phone may still reclaim its seat */
+const leaveTimers = new Map();
 
 function createRoomId() {
   let id;
@@ -178,8 +186,17 @@ wss.on('connection', (ws) => {
     if (msg.type === 'hello') {
       playerId = msg.playerId;
       playerName = msg.name || playerName;
+      // Supersede an older live socket for this same playerId (duplicate tab).
+      const previous = sockets.get(playerId);
+      if (previous && previous !== ws && previous.readyState === 1) {
+        try { previous.close(); } catch {}
+      }
       sockets.set(playerId, ws);
+      cancelLeave(playerId);
+      restoreConnection(playerId);
       broadcastLobby();
+      // A resumed phone whose room has already gone should return to the lobby.
+      if (msg.resume) resumePlayer(playerId, ws);
       return;
     }
     if (!playerId) return;
@@ -332,11 +349,11 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
-    if (playerId) {
-      leaveCurrent(playerId);
-      sockets.delete(playerId);
-      broadcastLobby();
-    }
+    if (!playerId) return;
+    // A newer connection already owns this playerId; its seat must survive.
+    if (sockets.get(playerId) !== ws) return;
+    scheduleLeave(playerId);
+    broadcastLobby();
   });
 });
 
@@ -347,7 +364,70 @@ function roomOf(playerId) {
   return null;
 }
 
+function cancelLeave(playerId) {
+  const timer = leaveTimers.get(playerId);
+  if (timer) {
+    clearTimeout(timer);
+    leaveTimers.delete(playerId);
+  }
+}
+
+/** Clear the disconnect mark so every client sees that the seat is back. */
+function restoreConnection(playerId) {
+  const room = roomOf(playerId);
+  if (!room) return;
+  const seat = findSeat(room, playerId);
+  if (seat < 0 || !room.state.seats[seat]?.disconnected) return;
+  delete room.state.seats[seat].disconnected;
+  sendState(room);
+}
+
+/** Re-send the authoritative view to a phone that just re-attached its playerId. */
+function resumePlayer(playerId, ws) {
+  const room = roomOf(playerId);
+  if (!room) return send(ws, {type: 'left'});
+  const seat = findSeat(room, playerId);
+  if (seat < 0) return send(ws, {type: 'left'});
+  if (room.state.phase === PHASE.LOBBY) {
+    send(ws, {type: 'room_update', state: room.state, localSeat: seat, resumed: true});
+  } else {
+    room.turnClock ||= createTurnClock();
+    syncTurnClock(room.state, room.turnClock);
+    send(ws, {type: 'game_state', state: publicState(room.state, seat), localSeat: seat, resumed: true});
+  }
+}
+
+/** Hold the seat during a short mobile disconnect instead of removing it. */
+function scheduleLeave(playerId) {
+  cancelLeave(playerId);
+  const room = roomOf(playerId);
+  if (!room) {
+    sockets.delete(playerId);
+    return;
+  }
+  const seat = findSeat(room, playerId);
+  if (seat < 0 || !room.state.seats[seat]) {
+    sockets.delete(playerId);
+    return;
+  }
+  room.state.seats[seat].disconnected = true;
+  sendState(room);
+  const grace = room.state.phase === PHASE.LOBBY ? LOBBY_GRACE_MS : RECONNECT_GRACE_MS;
+  const timer = setTimeout(() => {
+    leaveTimers.delete(playerId);
+    const current = sockets.get(playerId);
+    if (current && current.readyState === 1) return; // it reconnected in time
+    const stillRoom = roomOf(playerId);
+    leaveCurrent(playerId);
+    sockets.delete(playerId);
+    broadcastLobby();
+    if (stillRoom && rooms.has(stillRoom.id)) sendState(stillRoom);
+  }, grace);
+  leaveTimers.set(playerId, timer);
+}
+
 function leaveCurrent(playerId) {
+  cancelLeave(playerId);
   const room = roomOf(playerId);
   if (!room) return;
   const seat = findSeat(room, playerId);

@@ -368,6 +368,14 @@ html, body {
 }
 .player-badge.opponent .tag { background: var(--seat-red); }
 .player-badge .count { color: var(--gold); font-weight: 600; }
+/* A phone that dropped its socket keeps its seat during the reconnect grace window. */
+.player-badge.offline { opacity: 0.68; border: 1px dashed rgba(255, 183, 77, 0.75); }
+.player-badge.offline .meta::after {
+  content: " · 断线待恢复";
+  color: #ffb74d;
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
 
 .played-area {
   min-height: 76px;
@@ -991,7 +999,7 @@ html, body {
     --unsorted-overlap-x: -6px;
   }
   .hand-groups { gap: 14px; }
-  .seat-left, .seat-right { display: none; }
+  /* Side seats stay visible: the dedicated phone layout is in css/mobile.css. */
   .lobby-side { width: 48px; }
   .turn-timer { width: 38px; height: 38px; font-size: 1rem; }
   .my-skills { min-width: 48px; }
@@ -1057,3 +1065,33 @@ html, body {
 .discard-pile { position: absolute; left: 82%; top: 69%; transform: translate(-50%,-50%); width: 38px; height: 52px; border: 1px solid var(--gold-dark); border-radius: 5px; background: repeating-linear-gradient(45deg, #182d44, #182d44 4px, #213d55 4px, #213d55 8px); box-shadow: 3px 3px 0 #102336, 5px 5px 0 rgba(0,0,0,.25); z-index: 1; pointer-events: none; }
 .discard-pile span { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--gold); font-size: .7rem; }
 @media (max-width: 700px) { .discard-pile { width: 28px; height: 40px; left: 84%; } .discard-pile span { top: 44px; font-size: .6rem; } }
+
+/* ========== MOBILE RECONNECT STATUS (all viewports) ========== */
+.reconnect-banner {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: rgba(20, 15, 8, 0.93);
+  color: #ffe9b0;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  pointer-events: none;
+}
+.reconnect-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #ffb74d;
+  flex-shrink: 0;
+  animation: reconnectPulse 1s ease-in-out infinite alternate;
+}
+@keyframes reconnectPulse { from { opacity: .3; } to { opacity: 1; } }

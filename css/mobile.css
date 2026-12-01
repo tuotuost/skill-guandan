@@ -1,0 +1,305 @@
+/**
+ * Phone / small-screen layout.
+ * Loaded AFTER styles.css so the desktop rules stay completely untouched.
+ *
+ * Goals:
+ *  - All four seats stay visible in portrait (desktop hides left/right on small screens).
+ *  - Hand scrolls horizontally; tap toggles a card, vertical drag multi-selects,
+ *    horizontal swipe scrolls (touch-action: pan-x).
+ *  - Buttons, popups and inputs respect touch targets and iOS safe areas.
+ *  - 100dvh keeps the felt above mobile browser chrome / home indicator.
+ */
+
+@media (max-width: 700px), (max-height: 520px) and (pointer: coarse) {
+  :root {
+    --card-w: 40px;
+    --card-h: 56px;
+    --stack-overlap-y: -10px;
+    --row-overlap-x: -8px;
+    --unsorted-overlap-x: -8px;
+  }
+
+  html, body, #app { height: 100%; height: 100dvh; }
+  .screen { height: 100%; height: 100dvh; }
+  body { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+  input, button { -webkit-tap-highlight-color: transparent; }
+  input { font-size: 16px; } /* iOS does not auto-zoom 16px inputs */
+
+  /* ---------- shared touch targets ---------- */
+  .btn { min-height: 38px; padding: 8px 14px; font-size: 0.85rem; }
+  .btn-lg { min-height: 44px; padding: 9px 16px; font-size: 0.9rem; border-radius: 22px; }
+
+  /* ---------- lobby ---------- */
+  .lobby-header {
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .lobby-header h1 { font-size: 1.25rem; }
+  .lobby-header .sub { display: none; }
+  .lobby-header-actions { gap: 6px; font-size: 0.78rem; }
+  .lobby-side { width: 38px; padding-top: 6px; }
+  .lobby-tab { padding: 10px 5px; font-size: 0.78rem; letter-spacing: 0.08em; }
+  .lobby-main {
+    padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    gap: 10px;
+  }
+  .lobby-toolbar { gap: 8px; }
+  .lobby-toolbar input { flex: 1 1 40%; width: auto; min-width: 0; padding: 10px; }
+  .lobby-toolbar .btn { flex: 1 1 40%; }
+  .room-grid { grid-template-columns: 1fr; gap: 10px; }
+  .room-card-body { padding: 10px; gap: 10px; }
+  .room-avatar { width: 44px; height: 44px; font-size: 1.1rem; }
+
+  /* ---------- room wait ---------- */
+  .room-wait {
+    justify-content: flex-start;
+    gap: 14px;
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) 12px
+             calc(env(safe-area-inset-bottom, 0px) + 14px);
+    overflow-y: auto;
+  }
+  .room-wait h2 { font-size: 1.45rem; }
+  .room-id-badge { font-size: 0.95rem; padding: 6px 16px; }
+  .seat-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    max-width: 420px;
+  }
+  .seat-slot { width: 100%; padding: 12px 6px; }
+  .seat-slot .av { width: 36px; height: 36px; font-size: 1rem; margin-bottom: 4px; }
+  .room-actions { gap: 8px; width: 100%; max-width: 420px; }
+  .room-actions .btn { flex: 1 1 42%; }
+
+  /* ---------- skill draft ---------- */
+  .skill-pick-screen {
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px
+             calc(env(safe-area-inset-bottom, 0px) + 10px);
+    overflow-y: auto;
+  }
+  .skill-pick-panel {
+    padding: 16px 12px;
+    margin: auto 0;
+    border-radius: 12px;
+  }
+  .skill-pick-panel h2 { font-size: 1.35rem; }
+  .skill-pick-sub { font-size: 0.78rem; line-height: 1.4; }
+  .skill-pick-timer { width: 46px; height: 46px; margin: 10px auto; font-size: 1.15rem; }
+  .skill-offer-row { flex-direction: column; gap: 10px; }
+  .skill-offer-card { width: 100%; max-width: none; padding: 12px; }
+  .skill-offer-card:hover { transform: none; }
+  .skill-offer-card .gname { font-size: 1.05rem; margin-bottom: 6px; }
+  .skill-offer-card .sk-line { font-size: 0.76rem; margin-bottom: 4px; }
+  .skill-pick-status { font-size: 0.78rem; margin-top: 10px; }
+
+  /* ---------- table top bar ---------- */
+  .table-topbar {
+    padding: calc(env(safe-area-inset-top, 0px) + 4px) 8px 4px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .table-topbar > div { min-width: 0; }
+  .scoreboard { font-size: 0.7rem; }
+  .scoreboard .col { min-width: 34px; padding: 3px 6px; }
+  .scoreboard .lbl { font-size: 0.6rem; }
+  .scoreboard .val { font-size: 1rem; }
+  .goal-chip { margin-left: 5px; padding: 3px 6px; font-size: 0.65rem; white-space: nowrap; }
+  #btn-view-skills { font-size: 0.7rem; padding: 6px 8px; border-radius: 14px; }
+
+  /* ---------- felt: all four seats visible ---------- */
+  .felt {
+    margin: 0 4px calc(env(safe-area-inset-bottom, 0px) + 2px);
+    border-radius: 22px / 5%;
+  }
+  .seat { gap: 3px; }
+  .seat-top { top: 1%; }
+  .seat-left { left: 0; top: 24%; }
+  .seat-right { right: 0; top: 24%; }
+  .seat-bottom { bottom: 0; width: 100%; max-width: none; }
+  .seat-left, .seat-right { display: flex; }
+
+  .player-badge { padding: 2px 5px 2px 2px; gap: 4px; border-radius: 8px; }
+  .player-badge .av { width: 26px; height: 26px; font-size: 0.75rem; border-radius: 6px; }
+  .player-badge .meta { font-size: 0.62rem; line-height: 1.2; }
+  .player-badge .tag { font-size: 0.55rem; padding: 0 4px; }
+  .player-badge .count { font-size: 0.62rem; }
+  .points-row { font-size: 0.56rem; margin-top: 0; }
+  .points-row .pt-label { width: 11px; height: 11px; font-size: 0.44rem; }
+
+  .seat-top .player-badge { max-width: 128px; }
+  .seat-left .player-badge, .seat-right .player-badge {
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    max-width: 82px;
+    text-align: center;
+  }
+  .seat-left .player-badge .meta, .seat-right .player-badge .meta { font-size: 0.56rem; }
+  .seat-left .player-badge .meta > div,
+  .seat-right .player-badge .meta > div {
+    max-width: 78px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .seat-skills { max-width: 96px; gap: 2px; }
+  .seat-skills .skill-icon { width: 26px; height: 26px; font-size: 0.6rem; border-width: 1px; }
+  .seat-skills .skill-icon .badge { min-width: 12px; height: 12px; font-size: 0.45rem; }
+
+  .played-area { min-height: 38px; gap: 1px; }
+  .seat-top .played-area, .seat-left .played-area, .seat-right .played-area {
+    max-width: 112px;
+    flex-wrap: wrap;
+    overflow: hidden;
+  }
+  .card.tiny { width: 24px; height: 34px; font-size: 0.55rem; border-radius: 4px; }
+  .card.tiny .rank { font-size: 0.6rem; }
+  .card.tiny .suit { font-size: 0.65rem; }
+  .card.tiny .level-mark { font-size: 0.42rem; }
+  .pass-flag { font-size: 0.7rem; padding: 3px 8px; }
+
+  .center-prompt { top: 46%; max-width: 62%; }
+  .center-prompt .msg { font-size: 0.8rem; }
+  .discard-pile { left: 12%; top: 56%; width: 26px; height: 36px; }
+  .discard-pile span { top: 40px; font-size: 0.55rem; }
+
+  /* ---------- bottom seat: skills row, actions, scrollable hand ---------- */
+  .seat-bottom { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+  .seat-bottom > .played-area { min-height: 32px; flex-wrap: nowrap; overflow: hidden; }
+  .bottom-row { flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }
+  /* Keep the fourth (my own) seat visible as a compact chip above my skills. */
+  .bottom-row > .player-badge {
+    display: flex;
+    order: -2;
+    /* index.html carries an inline align-self:flex-end for the desktop row. */
+    align-self: center !important;
+    gap: 5px;
+    padding: 2px 8px 2px 2px;
+    background: rgba(0, 0, 0, 0.4);
+  }
+  .bottom-row > .player-badge .av { width: 22px; height: 22px; font-size: 0.65rem; }
+  .bottom-row > .player-badge .meta { display: flex; align-items: center; gap: 8px; font-size: 0.6rem; }
+  .bottom-row > .player-badge .points-row { margin-top: 0; }
+  .my-skills {
+    order: -1;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: nowrap;
+    min-width: 0;
+    width: 100%;
+    padding: 0;
+    gap: 12px;
+  }
+  .my-skills .skill-icon { width: 38px; height: 38px; font-size: 0.85rem; }
+  .my-skills .skill-icon .lab { display: none; }
+  .my-skills .skill-icon .badge { min-width: 15px; height: 15px; font-size: 0.55rem; }
+  .hand-area { width: 100%; gap: 3px; }
+  .action-bar { gap: 8px; min-height: 42px; flex-wrap: nowrap; }
+  .turn-timer { width: 36px; height: 36px; font-size: 0.95rem; }
+  .tool-bar {
+    justify-content: center;
+    gap: 6px;
+    padding: 0 4px calc(env(safe-area-inset-bottom, 0px) + 2px);
+  }
+  .tool-bar .btn { padding: 6px 10px; font-size: 0.72rem; min-height: 34px; }
+
+  /* Horizontal hand stream: native pan-x scrolling + JS vertical drag-select. */
+  .hand-groups {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    align-items: flex-end;
+    width: 100%;
+    max-width: 100%;
+    gap: 12px;
+    padding: 16px 10px 10px;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .hand-groups.mode-smart,
+  .hand-groups.mode-auto,
+  .hand-groups.mode-manual { gap: 14px; }
+  .hand-groups.mode-none { justify-content: flex-start; }
+  .hand-group { flex-shrink: 0; }
+  /* Flatten vertical stacks into compact horizontal runs so every rank stays readable. */
+  .hand-groups .hand-group.stack-col .stack { flex-direction: row; }
+  .hand-groups .hand-group.stack-col .stack .card {
+    margin-top: 0;
+    margin-left: var(--unsorted-overlap-x);
+  }
+  .hand-groups .hand-group.stack-col .stack .card:first-child { margin-left: 0; }
+  .group-label { font-size: 0.58rem; padding: 1px 6px; }
+  .card { border-radius: 5px; }
+  .card .rank { font-size: 0.82rem; }
+  .card .suit { font-size: 0.9rem; }
+  .card.selected { transform: translateY(-10px); }
+
+  /* ---------- popups: scrollable, safe-area aware ---------- */
+  .skill-modal, .skill-confirm-overlay, .settle-overlay {
+    padding: 10px;
+    overflow-y: auto;
+    align-items: flex-start;
+  }
+  .skill-modal-card, .skill-confirm-box, .settle-panel {
+    max-width: 100%;
+    max-height: calc(100dvh - 40px);
+    margin: auto;
+    padding: 14px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+  .skill-modal-card { min-width: 0; }
+  .skill-modal-title { font-size: 1.05rem; }
+  .skill-modal-body { font-size: 0.8rem; line-height: 1.5; text-align: left; }
+  .skill-modal-meta { font-size: 0.72rem; }
+  .skill-confirm-box { min-width: 0; }
+  .skill-confirm-title { font-size: 0.85rem; margin-bottom: 8px; }
+  .skill-confirm-body { max-height: 40dvh; overflow-y: auto; gap: 6px; touch-action: pan-y; }
+  .skill-confirm-body .opt-chip,
+  .skill-confirm-body .seat-chip { min-height: 42px; padding: 10px 12px; font-size: 0.82rem; }
+  .skill-confirm-body .card.tiny { width: 32px; height: 44px; }
+  .skill-confirm-actions { gap: 10px; }
+  .skill-confirm-timer { width: 38px; height: 38px; }
+  .settle-panel { min-width: 0; padding: 18px 14px; }
+  .settle-panel h2 { font-size: 1.2rem; }
+  .settle-rows { font-size: 0.85rem; }
+  .settle-actions .btn { width: 100%; }
+
+  .skill-banner { top: 44px; padding: 6px 12px; font-size: 0.78rem; max-width: 92vw; }
+  .card-effect-label { font-size: 13px; padding: 8px 12px; max-width: 88vw; }
+  .toast { top: 14%; font-size: 0.82rem; padding: 8px 14px; max-width: 88vw; text-align: center; }
+  .reconnect-banner { font-size: 0.72rem; padding: 7px 12px; }
+}
+
+/* ---------- landscape phones: three opponents across the top ---------- */
+@media (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
+  .felt { margin: 0 4px 2px; border-radius: 16px / 8%; }
+  .seat-top { top: 0; }
+  .seat-left { top: 0; left: 1%; }
+  .seat-right { top: 0; right: 1%; }
+  .seat-top .played-area, .seat-left .played-area, .seat-right .played-area { display: none; }
+  /* No free middle band in landscape: put the status in the free upper-left gap. */
+  .center-prompt { left: 25%; top: 14%; max-width: 44%; }
+  .center-prompt .msg {
+    font-size: 0.7rem;
+    background: rgba(0, 0, 0, 0.45);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  #tribute-hint { font-size: 0.66rem; margin-top: 4px !important; }
+  .discard-pile { display: none; }
+  .seat-bottom > .played-area { display: none; }
+  .my-skills { gap: 8px; }
+  .my-skills .skill-icon { width: 30px; height: 30px; font-size: 0.7rem; }
+  .action-bar { min-height: 36px; }
+  .hand-groups { padding-top: 8px; padding-bottom: 6px; }
+  .tool-bar { padding-bottom: 0; }
+  .skill-modal-card, .skill-confirm-box, .settle-panel { max-height: calc(100dvh - 16px); }
+}

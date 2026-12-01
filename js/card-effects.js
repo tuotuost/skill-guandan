@@ -98,10 +98,15 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     layer = doc.createElement('div');layer.className = 'card-effects-layer';layer.setAttribute('aria-hidden','true');
     doc.body.appendChild(layer);return layer;
   }
+  /** On a phone, side seats hug the middle of the felt; stage demos in the free centre gap. */
+  function demoStage(state, effect, felt) {
+    if (felt.width < 700) return {x: felt.left + felt.width * .5, y: felt.top + felt.height * .36};
+    const offsets = [[.5,.42],[.72,.38],[.5,.26],[.28,.38]][relative(state, effect.seat)];
+    return {x: felt.left + felt.width * offsets[0], y: felt.top + felt.height * offsets[1]};
+  }
   async function demonstrate(item) {
     const {effect, state, positions} = item, felt = feltRect();
-    const offsets = [[.5,.42],[.72,.38],[.5,.26],[.28,.38]][relative(state, effect.seat)];
-    const mid = {x:felt.left+felt.width*offsets[0], y:felt.top+felt.height*offsets[1]};
+    const mid = demoStage(state, effect, felt);
     const host = doc.createElement('div');host.className = 'card-effect-batch';makeLayer().appendChild(host);item.host = host;
     const label = doc.createElement('div');label.className = 'card-effect-label';
     label.textContent = (state.seats[effect.seat]?.name || '玩家') + ' · ' + effect.label;

@@ -221,7 +221,7 @@ function renderSeat(el, state, seat, pos, ui) {
   const myTeam = teamOf(state.localSeat);
   const isOpp = teamOf(seat) !== myTeam;
   const badge = el.querySelector('.player-badge');
-  badge.className = 'player-badge' + (isOpp ? ' opponent' : '');
+  badge.className = 'player-badge' + (isOpp ? ' opponent' : '') + (p?.disconnected ? ' offline' : '');
   badge.querySelector('.av').textContent = p?.isAI ? 'AI' : (p?.name?.[0] || '?');
   badge.querySelector('.name').textContent = p?.name || '空';
   badge.querySelector('.tag').textContent = seat === state.localSeat ? '自己' : isOpp ? '对手' : '队友';
@@ -522,13 +522,24 @@ function renderSettlement(state) {
 }
 
 /**
- * Click toggle + pointer drag/swipe multi-select across hand cards.
+ * Selection gestures.
+ *
+ * Mouse/pen: press-and-drag multi-select (unchanged desktop behaviour).
+ * Touch (phones): a tap toggles one card; a horizontal swipe scrolls the hand
+ * natively (touch-action: pan-x); a mostly-vertical drag multi-selects cards.
+ * This split keeps both "scroll a 27-card hand" and "select several cards"
+ * usable on a narrow screen.
  */
 export function bindHandSelection(ui, onChange) {
   const area = $('#hand-groups');
   let dragging = false;
   let dragMode = null; // 'add' | 'remove'
   let suppressClick = false;
+  let pendingTouch = false;
+  let startCard = null;
+  let startX = 0;
+  let startY = 0;
+  let startPointerId = null;
   const touched = new Set();
 
   const cardFromPoint = (x, y) => {
@@ -551,29 +562,60 @@ export function bindHandSelection(ui, onChange) {
     onChange?.();
   };
 
-  area.onpointerdown = (e) => {
-    const card = e.target.closest('.card[data-selectable]');
-    if (!card) return;
-    e.preventDefault();
+  const beginDrag = (card, pointerId) => {
     dragging = true;
     suppressClick = true;
     touched.clear();
-    const id = card.dataset.id;
-    const wasSelected = ui.selected.has(id);
-    dragMode = wasSelected ? 'remove' : 'add';
-    area.setPointerCapture?.(e.pointerId);
+    dragMode = ui.selected.has(card.dataset.id) ? 'remove' : 'add';
+    area.setPointerCapture?.(pointerId);
     applyCard(card);
-  };
-
-  area.onpointermove = (e) => {
-    if (!dragging) return;
-    applyCard(cardFromPoint(e.clientX, e.clientY));
   };
 
   const endDrag = () => {
     dragging = false;
+    pendingTouch = false;
+    startCard = null;
+    startPointerId = null;
     dragMode = null;
     touched.clear();
+  };
+
+  area.onpointerdown = (e) => {
+    const card = e.target.closest('.card[data-selectable]');
+    if (!card) return;
+    if (e.pointerType === 'touch') {
+      // Do not preventDefault: the browser must keep pan-x scrolling available.
+      pendingTouch = true;
+      startCard = card;
+      startX = e.clientX;
+      startY = e.clientY;
+      startPointerId = e.pointerId;
+      return;
+    }
+    e.preventDefault();
+    beginDrag(card, e.pointerId);
+  };
+
+  area.onpointermove = (e) => {
+    if (pendingTouch) {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      // Horizontal intent belongs to the native scroll; leave the cards alone.
+      if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+        pendingTouch = false;
+        suppressClick = true;
+        return;
+      }
+      // Vertical intent becomes drag multi-select (pan-x does not consume it).
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) && startCard) {
+        const card = startCard;
+        const pointerId = startPointerId;
+        pendingTouch = false;
+        beginDrag(card, pointerId);
+      }
+    }
+    if (!dragging) return;
+    applyCard(cardFromPoint(e.clientX, e.clientY));
   };
 
   area.onpointerup = endDrag;
@@ -581,8 +623,9 @@ export function bindHandSelection(ui, onChange) {
   area.onpointerleave = (e) => {
     if (dragging && e.buttons === 0) endDrag();
   };
+  area.oncontextmenu = (e) => e.preventDefault();
 
-  // Suppress the click that follows pointerup (avoids double toggle)
+  // Suppress the click that follows a drag or a swipe (avoids a double toggle).
   area.onclick = (e) => {
     if (suppressClick) {
       suppressClick = false;

@@ -753,6 +753,35 @@ function onSkillConfirm() {
 
 /* ---------- Online handlers ---------- */
 
+function setNetStatus(connected) {
+  const dot = $('#net-status');
+  if (!dot) return;
+  dot.classList.toggle('off', !connected);
+  dot.title = connected ? '已连接服务器' : '重新连接中 / 未连接';
+}
+
+function showReconnect(text) {
+  const el = $('#reconnect-banner');
+  if (!el) return;
+  const label = $('#reconnect-text');
+  if (label) label.textContent = text;
+  el.classList.remove('hidden');
+}
+
+function hideReconnect() {
+  $('#reconnect-banner')?.classList.add('hidden');
+}
+
+/** A resumed snapshot is authoritative; drop stale local selections/animations. */
+function resetOnlineView() {
+  cardEffects.reset(ui);
+  ui.selected = new Set();
+  ui.groups = null;
+  ui.arrangeMode = 'none';
+  ui.skillDraft = {};
+  clearHintMemory();
+}
+
 function wireNet() {
   net.on('room_list', (msg) => {
     rooms = msg.rooms || [];
@@ -761,6 +790,7 @@ function wireNet() {
 
   net.on('room_update', (msg) => {
     mode = 'online';
+    if (msg.resumed) resetOnlineView();
     cardEffects.reset(ui);
     state = msg.state;
     state.localSeat = msg.localSeat ?? state.localSeat;
@@ -774,6 +804,7 @@ function wireNet() {
     mode = 'online';
     const next = msg.state;
     next.localSeat = msg.localSeat ?? state.localSeat;
+    if (msg.resumed) resetOnlineView();
     setState(next);
   });
 
@@ -784,11 +815,27 @@ function wireNet() {
     setState(dissolveToLobby(state));
     mode = 'local';
     refreshLobby();
+    net.listRooms();
   });
 
+  // A dropped socket must NOT throw the player back to the lobby: the server
+  // keeps the seat during the grace window while the phone reconnects.
   net.on('disconnect', () => {
-    if (mode === 'online') toast('与服务器断开，可继续单机');
-    refreshLobby();
+    setNetStatus(false);
+    if (net.everConnected) showReconnect('网络断开，正在重连…');
+    else refreshLobby();
+  });
+
+  net.on('reconnecting', ({attempt}) => {
+    setNetStatus(false);
+    showReconnect(`正在重连（第 ${attempt} 次）…`);
+  });
+
+  net.on('reconnected', () => {
+    setNetStatus(true);
+    hideReconnect();
+    toast('已恢复联机');
+    net.listRooms();
   });
 }
 
@@ -805,6 +852,7 @@ async function boot() {
 
   const url = defaultWsUrl();
   const ok = await net.connect(url);
+  setNetStatus(ok);
   if (ok) {
     toast('已连接联机服务');
     net.listRooms();

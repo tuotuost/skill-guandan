@@ -15,6 +15,18 @@ npm start
 
 局域网完整步骤见 [docs/lan-play.md](docs/lan-play.md)。
 
+## 手机联机
+
+手机和电脑访问**同一个网址** `http://你的局域网IP:3080` 即可同桌联机，无需单独安装 App 或另起服务。
+
+- `css/mobile.css` 只在窄屏/手机横屏生效，桌面版布局保持原样。
+- 竖屏下四个座位（对家、左、右、自己）全部可见；左右座位改为紧凑竖排徽章。
+- 手牌改为横向滚动：**轻点**选/取消一张，**上下拖动**连续多选，**左右滑动**滚动手牌。
+- 出牌、不出、提示、理牌按钮和技能图标按触控尺寸排列；技能选组、技能确认、结算弹窗可滚动并适配 iOS 安全区与 `100dvh`。
+- 房间号输入框唤起数字键盘；顶部“查看技能组”仍可查看四人技能组。
+- 锁屏、切 Wi-Fi、浏览器后台导致 WebSocket 短暂断开时，服务端**保留座位90秒**（大厅15秒），座位显示“断线待恢复”；客户端自动重连并用同一个 `playerId` 恢复牌局，断线期间点出的动作会在重连后补发（20秒内有效）。超时未恢复才真正释放座位。
+- 断线期间普通出牌仍由服务端30秒超时托管，不会让整桌停住；宽限期可用环境变量 `RECONNECT_GRACE_MS` / `LOBBY_GRACE_MS` 调整。
+
 ## 技能组与选组
 
 - 仅保留用户设计的 **技能组1～技能组9**，名称与描述使用原始规则。
@@ -52,6 +64,8 @@ npm run test:ai
 npm run test:skills
 npm run test:ui
 npm run test:turn-limit
+npm run test:mobile            # 手机布局、触控与客户端重连
+npm run test:mobile:lan        # 自带测试服务器，验证真实断线重连保座
 # 另开一个终端以 PORT=3081 启动服务器后验证四客户端联机
 npm run test:lan
 npm run test:reward:lan
@@ -74,6 +88,9 @@ npm run test:timing:lan
 - `js/hints.js`：独立合法提示与候选循环。
 - `js/card-animation-timing.js`：统一5倍移动动画时长，独立于游戏计时。
 - `js/card-effects.js`：牌变动演示队列及动画生命周期。
+- `js/network.js`：WebSocket客户端、自动重连与断线动作补发。
+- `css/mobile.css`：手机竖屏／横屏牌桌、触控与安全区样式。
 - `scripts/ui-regression.mjs`：手牌、提示与动画回归。
-- `server/server.js`：静态文件与权威WebSocket联机服务。
+- `scripts/mobile-smoke.mjs` / `scripts/mobile-lan-smoke.mjs`：手机布局与真实重连回归。
+- `server/server.js`：静态文件、权威WebSocket联机服务与断线保座宽限期。
 - `scripts/skill-smoke.mjs`：技能规则与AI完整对局测试。
