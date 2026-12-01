@@ -9,7 +9,7 @@ import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/h
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
 import {renderCard, renderHand, visiblePlayedCards} from '../js/ui.js';
-import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS} from '../js/card-animation-timing.js';
+import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS, CARD_PLAY_SPEED_MULTIPLIER, CARD_PLAY_DURATION_MS, CARD_PLAY_STAGGER_MS, CARD_PLAY_FALLBACK_MS, CARD_PLAY_REDUCED_MS} from '../js/card-animation-timing.js';
 const card=(rank,suit='S')=>createCard(rank,suit,77);
 const cards=(...ranks)=>ranks.map((r,i)=>card(r,['S','C','D','H'][i%4]));
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -221,14 +221,31 @@ test('ordinary hint compares level cards by game strength, not printed rank',()=
 test('card motion is exactly five times the previous duration and stagger',()=>{
   assert.equal(CARD_ANIMATION_MULTIPLIER,5);assert.equal(CARD_EFFECT_DURATION_MS,6750);assert.equal(CARD_EFFECT_STAGGER_MS,350);
 });
-for(const kind of ['gain','transfer','discard','play'])test(kind+' renders with the shared 5x motion duration',()=>withDoc({autoFinish:false},async doc=>{
+test('ordinary play flies at twice the speed while skill demos stay at 5x',()=>{
+  assert.equal(CARD_PLAY_SPEED_MULTIPLIER,2);
+  assert.equal(CARD_PLAY_DURATION_MS,3375);assert.equal(CARD_PLAY_STAGGER_MS,175);
+  assert.equal(CARD_PLAY_FALLBACK_MS,2500);assert.equal(CARD_PLAY_REDUCED_MS,450);
+});
+for(const kind of ['gain','transfer','discard','play'])test(kind+' renders with its own motion duration',()=>withDoc({autoFinish:false},async doc=>{
   const before=base(),after=copy(before),effectCards=cards('9','9');
   if(kind==='gain')after.hands[0].push(...effectCards);
   if(kind==='transfer')after.hands[1].push(...effectCards);
   if(kind==='play')after.played[0]=effectCards;
   recordCardEffect(after,{kind,seat:0,targetSeat:1,cards:effectCards,label:'慢动画'});
   const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
-  assert.equal(doc.animations.length,2);assert.equal(doc.animations[0].options.duration,6750);assert.equal(doc.animations[1].options.delay,350);
+  const fast=kind==='play';
+  assert.equal(doc.animations.length,2);
+  assert.equal(doc.animations[0].options.duration,fast?CARD_PLAY_DURATION_MS:CARD_EFFECT_DURATION_MS);
+  assert.equal(doc.animations[1].options.delay,fast?CARD_PLAY_STAGGER_MS:CARD_EFFECT_STAGGER_MS);
+  doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
+}));
+test('reduced-motion ordinary play uses the faster fade',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),after=copy(before),effectCards=cards('9','9');
+  after.played[0]=effectCards;
+  recordCardEffect(after,{kind:'play',seat:0,cards:effectCards,label:'出牌：对9'});
+  const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:true});
+  renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(doc.animations.length,2);assert.equal(doc.animations[0].options.duration,CARD_PLAY_REDUCED_MS);
   doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
 }));
 test('slow ordinary play lands on table only after motion, without changing authoritative cards or clock',()=>withDoc({autoFinish:false},async doc=>{

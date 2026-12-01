@@ -1,5 +1,5 @@
 /** Non-blocking visual demonstrations; hand state always remains authoritative. */
-import {CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS, CARD_EFFECT_FALLBACK_MS, CARD_EFFECT_REDUCED_MS} from './card-animation-timing.js';
+import {CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS, CARD_EFFECT_FALLBACK_MS, CARD_EFFECT_REDUCED_MS, CARD_PLAY_DURATION_MS, CARD_PLAY_STAGGER_MS, CARD_PLAY_FALLBACK_MS, CARD_PLAY_REDUCED_MS} from './card-animation-timing.js';
 export function newCardEffects(previous, next, seen = new Set()) {
   const sameHand = previous.roomId === next.roomId && previous.localSeat === next.localSeat &&
     previous.skills?.pickDeadline === next.skills?.pickDeadline;
@@ -112,6 +112,10 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     label.textContent = (state.seats[effect.seat]?.name || '玩家') + ' · ' + effect.label;
     label.style.left = mid.x + 'px';label.style.top = (mid.y-64) + 'px';host.appendChild(label);
     const animations = [], reduced = reducedMotion ?? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const isPlay = effect.kind === 'play';
+    const duration = reduced ? (isPlay ? CARD_PLAY_REDUCED_MS : CARD_EFFECT_REDUCED_MS) : (isPlay ? CARD_PLAY_DURATION_MS : CARD_EFFECT_DURATION_MS);
+    const stagger = isPlay ? CARD_PLAY_STAGGER_MS : CARD_EFFECT_STAGGER_MS;
+    const fallback = reduced ? duration : (isPlay ? CARD_PLAY_FALLBACK_MS : CARD_EFFECT_FALLBACK_MS);
     const gap = Math.min(58, felt.width*.6/Math.max(1,effect.cards.length-1));
     for (let index = 0; index < effect.cards.length; index++) {
       const card = effect.cards[index], el = renderCard(card, {levelRank:state.bankLevel});el.classList.add('card-effect-fly');
@@ -130,14 +134,14 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
       ];
       if (el.animate) {
         const animation = el.animate(reduced ? [{opacity:1},{opacity:0}] : frames,
-          {duration:reduced ? CARD_EFFECT_REDUCED_MS : CARD_EFFECT_DURATION_MS, delay:reduced ? 0 : index*CARD_EFFECT_STAGGER_MS, easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
+          {duration, delay:reduced ? 0 : index*stagger, easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
         item.animations.add(animation);
         animations.push(animation.finished.catch(() => {}).finally(() => item.animations.delete(animation)));
       }
     }
     if (animations.length) await Promise.all(animations);
     else await new Promise(resolve => {
-      const timer = setTimeout(resolve,reduced ? CARD_EFFECT_REDUCED_MS : CARD_EFFECT_FALLBACK_MS);
+      const timer = setTimeout(resolve,fallback);
       item.releaseFallback = () => {clearTimeout(timer);resolve();};
     });
   }
