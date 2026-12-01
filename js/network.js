@@ -201,9 +201,8 @@ export class NetClient {
 export function defaultWsUrl() {
   const loc = window.location;
   const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-  // Same host, port 3080 for dedicated server, or same port if served by game server.
-  if (loc.port === '3080' || loc.port === '') {
-    return `${proto}//${loc.hostname}:${loc.port || 3080}`;
-  }
-  return `${proto}//${loc.hostname}:3080`;
+  // The game server serves the page and the WebSocket on the very same port.
+  // Using the page's own host works for localhost:3080, a LAN IP:3080 and a
+  // reverse-proxied public https:// domain (where :3080 must NOT be appended).
+  return `${proto}//${loc.host}`;
 }

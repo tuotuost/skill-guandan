@@ -137,12 +137,18 @@ test('dropped socket reconnects with the same playerId and flushes a queued move
     getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, v),
   };
-  globalThis.window = {location: {protocol: 'http:', hostname: '30.29.138.19', port: '3080'}};
+  const lanLocation = {protocol: 'http:', hostname: '30.29.138.19', port: '3080', host: '30.29.138.19:3080'};
+  globalThis.window = {location: lanLocation};
   globalThis.WebSocket = FakeWebSocket;
   FakeWebSocket.instances = [];
   try {
     const {NetClient, defaultWsUrl} = await import('../js/network.js');
     assert.equal(defaultWsUrl(), 'ws://30.29.138.19:3080');
+    // A public https domain has no explicit port: the socket must stay on 443,
+    // otherwise a cloud deployment would try to reach :3080 and never connect.
+    globalThis.window.location = {protocol: 'https:', hostname: 'guandan.example.com', port: '', host: 'guandan.example.com'};
+    assert.equal(defaultWsUrl(), 'wss://guandan.example.com');
+    globalThis.window.location = lanLocation;
 
     const net = new NetClient();
     const playerId = net.playerId;
