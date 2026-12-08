@@ -320,7 +320,7 @@ export function resolveSkillAction(state, seat, action = {}) {
     const discarded = take(s, seat, ids);
     recordCardEffect(s, {kind: 'discard', seat, cards: discarded, label: '弃置3张Q以上手牌', skillName: sk.name});
     const fake = ['A','2','3','4','5'].map((rank, i) => spawnCard(rank, ['S','C','D','S','C'][i]));
-    s.played = [[],[],[],[]]; s.played[p.fromSeat] = fake;
+    s.played[p.fromSeat] = fake; // Replace only the transformed play; the rest of the round stays visible.
     s.lastCombo = analyzeCombo(fake, s.bankLevel);
     s.passCount = 0;
     consume(sk, s, seat); banner(s, seat, sk, '将上一手牌变成【A2345】顺子');
@@ -331,7 +331,6 @@ export function resolveSkillAction(state, seat, action = {}) {
     take(s, seat, cards.map(c => c.id));
     recordCardEffect(s, {kind: 'discard', seat, cards, label: '弃置最大的2张牌', skillName: sk.name});
     s.lastCombo = null; s.lastComboSeat = null; s.passCount = 0;
-    s.played = [[],[],[],[]];
     consume(sk, s, seat); // Spend the departing player's turn, not the recipient's.
     beginPlayTurn(s, action.targetSeat); s.leadSeat = action.targetSeat;
     s.skills.pendingTurn = null;

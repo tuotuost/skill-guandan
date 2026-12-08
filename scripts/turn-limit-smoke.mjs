@@ -146,3 +146,25 @@ test('G07 cede-lead is once per hand, and does not recover when a later turn beg
 test('G07 once-per-hand original description and remaining counter agree',()=>withDocument(nodes=>{
   const s=fixture('G07');showSkillDesc(s,0,'G07b');assert.ok(nodes.get('#skill-desc-body').textContent.endsWith('限1次'));assert.ok(nodes.get('#skill-desc-meta').textContent.includes('主动 · 剩余 1/1'));
 }));
+test('beginPlayTurn clears only the cards of the seat whose turn starts',()=>{
+  const s=base();s.played[0]=cards('3');s.played[2]=cards('9');
+  beginPlayTurn(s,2);
+  assert.equal(s.played[0].length,1);assert.equal(s.played[2].length,0);
+});
+test('opening play stays visible after a press and clears only when its own turn returns',()=>{
+  let s=base(),open=[s.hands[0][0]];
+  s=playCards(s,0,open).state;assert.equal(s.played[0].length,1);assert.equal(s.currentSeat,1);
+  const press=[s.hands[1].find(c=>c.rank==='6')];
+  s=playCards(s,1,press).state;
+  assert.equal(s.currentSeat,2);
+  assert.deepEqual(s.played[0].map(c=>c.id),open.map(c=>c.id),'pressing must not erase the opening play');
+  assert.equal(s.played[1].length,1);
+  assert.equal(publicState(s,2).played[0].length,1,'other viewers still see the opening play');
+  s=pass(s,2).state;s=pass(s,3).state;
+  assert.equal(s.currentSeat,0);
+  assert.equal(s.played[0].length,0,'own cards clear when the turn comes back');
+  assert.equal(s.played[1].length,1,'the press stays visible for the rest of the round');
+  s=pass(s,0).state;
+  assert.equal(s.currentSeat,1);assert.equal(s.lastCombo,null);
+  assert.equal(s.played[1].length,0,'the leader clears their cards on the free lead');
+});

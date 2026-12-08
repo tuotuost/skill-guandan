@@ -48,7 +48,7 @@ export function createInitialState(opts = {}) {
     lastCombo: null,
     lastComboSeat: null,
     passCount: 0,
-    played: [[], [], [], []], // last played cards visual
+    played: [[], [], [], []], // cards on the felt per seat, cleared when that seat's turn returns
     finishOrder: [],
     finished: [false, false, false, false],
     settlement: null,
@@ -182,7 +182,7 @@ export function playCards(state, seat, cards) {
   // Remove from hand
   s.hands[seat] = hand.filter((c) => !ids.has(c.id));
   s.arranged[seat] = defaultArrange(s.hands[seat], s.bankLevel);
-  s.played = [[], [], [], []];
+  // Keep the rest of the round's cards on the felt; only this seat's area is replaced.
   s.played[seat] = selected;
   s.lastCombo = combo;
   s.lastComboSeat = seat;
@@ -244,7 +244,7 @@ export function pass(state, seat) {
     s.lastCombo = null;
     s.lastComboSeat = null;
     s.passCount = 0;
-    s.played = [[], [], [], []];
+    // The round's cards stay visible; beginPlayTurn clears only the new leader's own area.
     // Next to play is lastCombo winner — but find next active from lead
     const leader = s.finished[s.leadSeat] ? nextActive(s, s.leadSeat) : s.leadSeat;
     beginPlayTurn(s, leader);
