@@ -148,11 +148,11 @@
   .seat-skills .skill-icon { width: 26px; height: 26px; font-size: 0.6rem; border-width: 1px; }
   .seat-skills .skill-icon .badge { min-width: 12px; height: 12px; font-size: 0.45rem; }
 
-  .played-area { min-height: 38px; gap: 1px; }
+  .played-area { min-height: 38px; gap: 1px; overflow: visible; }
+  /* Every card put on the felt stays visible; wrapping grows the area instead of clipping it. */
   .seat-top .played-area, .seat-left .played-area, .seat-right .played-area {
-    max-width: 112px;
+    max-width: min(180px, 42vw);
     flex-wrap: wrap;
-    overflow: hidden;
   }
   .card.tiny { width: 24px; height: 34px; font-size: 0.55rem; border-radius: 4px; }
   .card.tiny .rank { font-size: 0.6rem; }
@@ -167,7 +167,7 @@
 
   /* ---------- bottom seat: skills row, actions, scrollable hand ---------- */
   .seat-bottom { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
-  .seat-bottom > .played-area { min-height: 32px; flex-wrap: nowrap; overflow: hidden; }
+  .seat-bottom > .played-area { min-height: 32px; flex-wrap: wrap; }
   .bottom-row { flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }
   /* Keep the fourth (my own) seat visible as a compact chip above my skills. */
   .bottom-row > .player-badge {
@@ -284,7 +284,7 @@
   .seat-top { top: 0; }
   .seat-left { top: 0; left: 1%; }
   .seat-right { top: 0; right: 1%; }
-  .seat-top .played-area, .seat-left .played-area, .seat-right .played-area { display: none; }
+  .seat-top .played-area, .seat-left .played-area, .seat-right .played-area { max-width: 160px; }
   /* No free middle band in landscape: put the status in the free upper-left gap. */
   .center-prompt { left: 25%; top: 14%; max-width: 44%; }
   .center-prompt .msg {
@@ -295,7 +295,7 @@
   }
   #tribute-hint { font-size: 0.66rem; margin-top: 4px !important; }
   .discard-pile { display: none; }
-  .seat-bottom > .played-area { display: none; }
+  .seat-bottom > .played-area { min-height: 26px; }
   .my-skills { gap: 8px; }
   .my-skills .skill-icon { width: 30px; height: 30px; font-size: 0.7rem; }
   .action-bar { min-height: 36px; }

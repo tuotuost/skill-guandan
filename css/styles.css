@@ -382,7 +382,11 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 2px;
+  /* Cards on the felt are public: never let the prompt or a sibling seat cover them. */
+  position: relative;
+  z-index: 4;
 }
 .pass-flag {
   background: rgba(0,0,0,0.5);

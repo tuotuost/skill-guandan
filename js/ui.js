@@ -212,8 +212,9 @@ function displayLevel(r) {
   return r === '10' ? '10' : r;
 }
 
-export function visiblePlayedCards(state, seat, ui) {
-  return (state.played[seat] || []).filter(c => !ui.pendingPlayIds?.has(c.id));
+/** Everything put on the felt is public and visible at once; no animation holds it back. */
+export function visiblePlayedCards(state, seat) {
+  return state.played[seat] || [];
 }
 
 function renderSeat(el, state, seat, pos, ui) {
@@ -231,7 +232,7 @@ function renderSeat(el, state, seat, pos, ui) {
 
   const played = el.querySelector('.played-area');
   played.innerHTML = '';
-  const cards = visiblePlayedCards(state, seat, ui);
+  const cards = visiblePlayedCards(state, seat);
   if (state.phase === PHASE.PLAY && state.currentSeat !== seat && cards.length === 0) {
     const last = [...state.history].reverse().find((h) => h.seat === seat);
     if (last?.action === 'pass' && state.lastCombo) {

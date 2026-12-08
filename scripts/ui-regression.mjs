@@ -9,7 +9,7 @@ import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/h
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
 import {renderCard, renderHand, visiblePlayedCards} from '../js/ui.js';
-import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS, CARD_PLAY_SPEED_MULTIPLIER, CARD_PLAY_DURATION_MS, CARD_PLAY_STAGGER_MS, CARD_PLAY_FALLBACK_MS, CARD_PLAY_REDUCED_MS} from '../js/card-animation-timing.js';
+import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS} from '../js/card-animation-timing.js';
 const card=(rank,suit='S')=>createCard(rank,suit,77);
 const cards=(...ranks)=>ranks.map((r,i)=>card(r,['S','C','D','H'][i%4]));
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -128,19 +128,23 @@ test('effect history deduplicates broadcasts, does not replay on reconnect/new d
   const pick=copy(before);pick.phase='skill_pick';assert.equal(newCardEffects(pick,next,new Set()).length,1);
   const lobby=createInitialState();assert.equal(newCardEffects(lobby,next,new Set()).length,0);
 });
-test('effect card faces and IDs are hidden from everyone except owner / transfer recipient',()=>{
+test('every card shown on the felt keeps its face for all seats; hands stay private',()=>{
   const s=base();recordCardEffect(s,{kind:'gain',seat:0,cards:cards('A','A'),label:'获得对【A】'});
   recordCardEffect(s,{kind:'transfer',seat:0,targetSeat:1,cards:cards('K'),label:'交出1张手牌'});
   recordCardEffect(s,{kind:'discard',seat:0,cards:cards('Q'),label:'弃置1张手牌'});
-  for(const seat of [1,2,3])assert.deepEqual(publicState(s,seat).skills.effects[0].cards,[{hidden:true},{hidden:true}]);
-  assert.ok(publicState(s,1).skills.effects[1].cards[0].id);assert.deepEqual(publicState(s,2).skills.effects[1].cards,[{hidden:true}]);
-  assert.ok(publicState(s,0).skills.effects.every(e=>e.cards.every(c=>c.id)));assert.ok(s.skills.effects[0].cards[0].id);
+  for(const viewer of [0,1,2,3]) {
+    const effects=publicState(s,viewer).skills.effects;
+    assert.deepEqual(effects[0].cards.map(c=>c.rank),['A','A']);
+    assert.ok(effects.every(e=>e.cards.every(c=>c.id && !c.hidden)));
+    assert.ok(publicState(s,viewer).hands.every((h,i)=>i===viewer || h.every(c=>c.hidden)));
+  }
   assert.equal(incomingEffectIds(publicState(s,2).skills.effects[1],2).length,0);
 });
-test('random / pair-refill reward banners do not disclose private new card faces',()=>{
+test('random / pair-refill reward banners stay generic while the demo card is public',()=>{
   let s=base('G06');const sk=s.skills.instances[0].skills[0];s=resolveSkillAction(s,0,{kind:'activate',skillId:sk.id}).state;
   assert.equal(s.skills.banners.at(-1).text.includes('随机获得1张J/Q/K手牌'),true);
-  assert.deepEqual(publicState(s,1).skills.effects.at(-1).cards,[{hidden:true}]);
+  assert.equal(publicState(s,1).skills.effects.at(-1).cards.length,1);
+  assert.ok(publicState(s,1).skills.effects.at(-1).cards[0].id);
   s=base('G05');s.hands[0]=cards('A','A','6');const played=cards('7','7','7');s=afterPlaySkills(s,1,analyzeCombo(played,'2'),played).state;
   assert.ok(s.skills.banners.at(-1).text.endsWith('获得1张牌（对子补充至三张）'));
 });
@@ -180,15 +184,16 @@ test('actual hand DOM: old pair disappears, pending pair appears only after demo
   ui.pendingGainIds.clear();ui.recentGainIds=new Map(pair.map(c=>[c.id,Date.now()+1400]));renderHand(container,after,ui);
   assert.ok(pair.every(c=>descendants(container).some(n=>n.dataset.id===c.id && n.classList.contains('just-gained'))));
 }));
-test('animation displays pair A together then releases pending cards; repeated broadcasts do not enqueue it twice',()=>withDoc({autoFinish:false},async doc=>{
+test('reward demo shows pair A together then releases pending cards; repeated broadcasts do not enqueue it twice',()=>withDoc({autoFinish:false},async doc=>{
   const {before,after}=thirdLayer(),ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false});
-  renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(renderer.ingest(before,after,ui).filter(e=>e.kind==='play').length,1);
+  const playing=renderer.play(ui);
   assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,2);
-  assert.ok(descendants(doc.body).some(n=>n.textContent.includes('出牌：')));
-  renderer.ingest(after,copy(after),ui);assert.equal(renderer.getPending(),2);
-  doc.animations.slice().forEach(a=>a.finish());await playing;await tick();
   assert.ok(descendants(doc.body).some(n=>n.textContent.includes('获得对【A】')));
-  assert.equal(doc.animations.length,4);doc.animations.slice(2).forEach(a=>a.finish());await tick();
+  assert.equal(visiblePlayedCards(after,0).length,2); // the play is on the felt right away
+  renderer.ingest(after,copy(after),ui);assert.equal(renderer.getPending(),1);
+  doc.animations.forEach(a=>a.finish());await playing;await tick();
+  assert.equal(doc.animations.length,2);
   assert.equal(ui.pendingGainIds.size,0);assert.equal(renderer.getPending(),0);assert.equal(ui.recentGainIds.size,2);assert.equal(doc.body.children.length,0);
 }));
 test('multiple reward animations play serially; reduced motion uses short fade',()=>withDoc({autoFinish:false},async doc=>{
@@ -221,42 +226,37 @@ test('ordinary hint compares level cards by game strength, not printed rank',()=
 test('card motion is exactly five times the previous duration and stagger',()=>{
   assert.equal(CARD_ANIMATION_MULTIPLIER,5);assert.equal(CARD_EFFECT_DURATION_MS,6750);assert.equal(CARD_EFFECT_STAGGER_MS,350);
 });
-test('ordinary play flies at twice the speed while skill demos stay at 5x',()=>{
-  assert.equal(CARD_PLAY_SPEED_MULTIPLIER,2);
-  assert.equal(CARD_PLAY_DURATION_MS,3375);assert.equal(CARD_PLAY_STAGGER_MS,175);
-  assert.equal(CARD_PLAY_FALLBACK_MS,2500);assert.equal(CARD_PLAY_REDUCED_MS,450);
-});
-for(const kind of ['gain','transfer','discard','play'])test(kind+' renders with its own motion duration',()=>withDoc({autoFinish:false},async doc=>{
+for(const kind of ['gain','transfer','discard'])test(kind+' keeps the 5x skill demo motion',()=>withDoc({autoFinish:false},async doc=>{
   const before=base(),after=copy(before),effectCards=cards('9','9');
   if(kind==='gain')after.hands[0].push(...effectCards);
   if(kind==='transfer')after.hands[1].push(...effectCards);
-  if(kind==='play')after.played[0]=effectCards;
   recordCardEffect(after,{kind,seat:0,targetSeat:1,cards:effectCards,label:'慢动画'});
   const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
-  const fast=kind==='play';
   assert.equal(doc.animations.length,2);
-  assert.equal(doc.animations[0].options.duration,fast?CARD_PLAY_DURATION_MS:CARD_EFFECT_DURATION_MS);
-  assert.equal(doc.animations[1].options.delay,fast?CARD_PLAY_STAGGER_MS:CARD_EFFECT_STAGGER_MS);
+  assert.equal(doc.animations[0].options.duration,CARD_EFFECT_DURATION_MS);
+  assert.equal(doc.animations[1].options.delay,CARD_EFFECT_STAGGER_MS);
   doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
 }));
-test('reduced-motion ordinary play uses the faster fade',()=>withDoc({autoFinish:false},async doc=>{
-  const before=base(),after=copy(before),effectCards=cards('9','9');
-  after.played[0]=effectCards;
-  recordCardEffect(after,{kind:'play',seat:0,cards:effectCards,label:'出牌：对9'});
-  const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:true});
-  renderer.ingest(before,after,ui);const playing=renderer.play(ui);
-  assert.equal(doc.animations.length,2);assert.equal(doc.animations[0].options.duration,CARD_PLAY_REDUCED_MS);
-  doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
+test('ordinary play has no drop/fly animation in normal or reduced motion',()=>withDoc({autoFinish:false},async doc=>{
+  const before=base(),result=playCards(before,0,[before.hands[0][0]]);assert.equal(result.error,null);const after=result.state;
+  for(const reduced of [false,true]) {
+    const ui={},renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:reduced});
+    assert.equal(renderer.ingest(before,after,ui).filter(e=>e.kind==='play').length,1);
+    await renderer.play(ui);
+    assert.equal(doc.animations.length,0);assert.equal(renderer.getPending(),0);
+    assert.equal(doc.body.children.length,0);
+  }
 }));
-test('slow ordinary play lands on table only after motion, without changing authoritative cards or clock',()=>withDoc({autoFinish:false},async doc=>{
+test('ordinary play lands on the felt immediately for everyone, without changing authoritative cards',()=>withDoc({autoFinish:false},async doc=>{
   const before=base(),result=playCards(before,0,[before.hands[0][0]]);assert.equal(result.error,null);const after=result.state,original=copy(after);
   const ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
-  assert.equal(visiblePlayedCards(after,0,ui).length,0);assert.equal(after.played[0].length,1);assert.deepEqual(after,original);
-  doc.animations.forEach(a=>a.finish());await playing;assert.equal(visiblePlayedCards(after,0,ui).length,1);assert.deepEqual(after,original);
+  assert.equal(visiblePlayedCards(after,0).length,1);assert.equal(after.played[0].length,1);assert.deepEqual(after,original);
+  assert.equal(ui.pendingPlayIds,undefined);assert.equal(doc.animations.length,0);
+  await playing;assert.equal(visiblePlayedCards(after,0).length,1);assert.deepEqual(after,original);
 }));
 test('different seats use independent motion lanes, avoiding a global slow-animation backlog',()=>withDoc({autoFinish:false},async doc=>{
-  const before=base(),after=copy(before),gain=cards('A','A'),out=cards('8');after.hands[0].push(...gain);after.played[1]=out;
-  recordCardEffect(after,{kind:'gain',seat:0,cards:gain,label:'获得对A'});recordCardEffect(after,{kind:'play',seat:1,cards:out,label:'出牌'});
+  const before=base(),after=copy(before),gain=cards('A','A'),gift=cards('8');after.hands[0].push(...gain);after.hands[1].push(...gift);
+  recordCardEffect(after,{kind:'gain',seat:0,cards:gain,label:'获得对A'});recordCardEffect(after,{kind:'gain',seat:1,cards:gift,label:'获得1张牌'});
   const ui={},renderer=createCardEffectsRenderer({doc,renderCard});renderer.ingest(before,after,ui);const playing=renderer.play(ui);
   assert.equal(doc.animations.length,3);assert.equal(renderer.getPending(),2);doc.animations.forEach(a=>a.finish());await playing;assert.equal(renderer.getPending(),0);
 }));
@@ -267,15 +267,21 @@ test('playing a pending incoming card cancels its stale gain flight instead of r
   recordCardEffect(next,{kind:'play',seat:0,cards:gain,label:'出对A'});renderer.ingest(after,next,ui);const second=renderer.play(ui);
   assert.equal(ui.pendingGainIds.size,0);doc.animations.slice(2).forEach(a=>a.finish());await Promise.all([first,second]);assert.equal(renderer.getPending(),0);assert.equal(ui.recentGainIds?.size || 0,0);
 }));
-test('new play from the same seat supersedes its older flight without accumulating delayed plays',()=>withDoc({autoFinish:false},async doc=>{
+test('consecutive ordinary plays never accumulate flights or hide table cards',()=>withDoc({autoFinish:false},async doc=>{
   let before=base();const ui={},renderer=createCardEffectsRenderer({doc,renderCard}),runs=[];
   for(let i=0;i<5;i++) {
     const after=copy(before),played=cards('9');after.played[1]=played;recordCardEffect(after,{kind:'play',seat:1,cards:played,label:'出牌'});
-    renderer.ingest(before,after,ui);runs.push(renderer.play(ui));assert.equal(renderer.getPending(),1);before=after;
+    renderer.ingest(before,after,ui);runs.push(renderer.play(ui));
+    assert.equal(renderer.getPending(),0);assert.equal(visiblePlayedCards(after,1).length,1);before=after;
   }
-  doc.animations.at(-1).finish();await Promise.all(runs);assert.equal(renderer.getPending(),0);assert.equal(ui.pendingPlayIds.size,0);
+  await Promise.all(runs);assert.equal(doc.animations.length,0);assert.equal(ui.pendingPlayIds,undefined);
 }));
-test('ordinary play effect faces remain public while skill-gained private faces remain hidden',()=>{
+test('ordinary play and skill-gained cards both keep public faces for every viewer',()=>{
   const before=base(),after=playCards(before,0,[before.hands[0][0]]).state;
-  for(const viewer of [0,1,2,3])assert.ok(publicState(after,viewer).skills.effects.find(e=>e.kind==='play').cards[0].id);
+  recordCardEffect(after,{kind:'gain',seat:0,cards:cards('A','A'),label:'获得对【A】'});
+  for(const viewer of [0,1,2,3]) {
+    const effects=publicState(after,viewer).skills.effects;
+    assert.ok(effects.find(e=>e.kind==='play').cards[0].id);
+    assert.deepEqual(effects.find(e=>e.kind==='gain').cards.map(c=>c.rank),['A','A']);
+  }
 });

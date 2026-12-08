@@ -509,11 +509,8 @@ export function publicState(state, viewerSeat) {
   if (s.skills?.offered) {
     s.skills.offered = s.skills.offered.map((o, i) => (i === viewerSeat ? o : o.map(() => '???')));
   }
-  // Visual effects must not expose another player's hidden hand or private gifts.
-  if (s.skills?.effects) s.skills.effects = s.skills.effects.map(effect => {
-    const visible = effect.kind === 'play' || effect.seat === viewerSeat || (effect.kind === 'transfer' && effect.targetSeat === viewerSeat);
-    return visible ? effect : {...effect, cards: effect.cards.map(() => ({hidden: true}))};
-  });
+  // Every card shown on the felt is public: effect demos keep their real faces for all seats.
+  // Hands above stay masked; an effect's cards only drive the flight, never hidden information.
   // Only the prompt owner may see private cost-card choices.
   const hidePrompt = p => {
     if (p && p.seat !== viewerSeat && ['force_a2345', 'cede_lead'].includes(p.kind)) {

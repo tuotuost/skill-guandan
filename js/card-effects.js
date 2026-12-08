@@ -1,5 +1,5 @@
 /** Non-blocking visual demonstrations; hand state always remains authoritative. */
-import {CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS, CARD_EFFECT_FALLBACK_MS, CARD_EFFECT_REDUCED_MS, CARD_PLAY_DURATION_MS, CARD_PLAY_STAGGER_MS, CARD_PLAY_FALLBACK_MS, CARD_PLAY_REDUCED_MS} from './card-animation-timing.js';
+import {CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS, CARD_EFFECT_FALLBACK_MS, CARD_EFFECT_REDUCED_MS} from './card-animation-timing.js';
 export function newCardEffects(previous, next, seen = new Set()) {
   const sameHand = previous.roomId === next.roomId && previous.localSeat === next.localSeat &&
     previous.skills?.pickDeadline === next.skills?.pickDeadline;
@@ -28,15 +28,13 @@ export function captureCardPositions(doc = globalThis.document) {
 export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThis.document, reducedMotion} = {}) {
   const seen = new Set(), active = new Map();
   let queue = [], generation = 0, layer = null, currentUi = null, latestState = null;
-  // Different seats/actions can overlap at 5x duration without a permanently growing global queue.
-  // Rewards for one recipient remain ordered (pair A, then wild); plays use an independent lane.
-  const lane = effect => effect.kind === 'play' ? 'play:' + effect.seat : 'skill:' + (effect.kind === 'transfer' ? effect.targetSeat : effect.seat);
+  // Different recipients can overlap at 5x duration without a permanently growing global queue.
+  // Ordinary plays are instant: no flight lane, no table cards held back while something falls.
+  const lane = effect => 'skill:' + (effect.kind === 'transfer' ? effect.targetSeat : effect.seat);
   function pending(ui) {
     const items = [...active.values(), ...queue], seat = latestState?.localSeat;
     const handIds = new Set((latestState?.hands?.[seat] || []).map(c => c.id));
     ui.pendingGainIds = new Set(items.flatMap(item => incomingEffectIds(item.effect, seat)).filter(id => handIds.has(id)));
-    const tableIds = new Set((latestState?.played || []).flat().map(c => c.id));
-    ui.pendingPlayIds = new Set(items.filter(item => item.effect.kind === 'play').flatMap(item => item.effect.cards.map(c => c.id)).filter(id => tableIds.has(id)));
   }
   function cancel(item) {
     for (const animation of item.animations || []) animation.cancel();
@@ -47,7 +45,7 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     active.clear();queue = [];seen.clear();latestState = null;
     if (layer) {layer.remove();layer = null;}
     currentUi = ui;
-    if (ui) {ui.pendingGainIds = new Set();ui.pendingPlayIds = new Set();ui.recentGainIds = new Map();}
+    if (ui) {ui.pendingGainIds = new Set();ui.recentGainIds = new Map();}
   }
   function obsoleteIncoming(item) {
     const ids = incomingEffectIds(item.effect, latestState.localSeat);
@@ -62,15 +60,9 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     for (const [key, item] of active) if (obsoleteIncoming(item)) {cancel(item);active.delete(key);}
     queue = queue.filter(item => !obsoleteIncoming(item));
     const fresh = newCardEffects(previous, next, seen);
-    for (const effect of fresh) {
-      const key = lane(effect);
-      if (effect.kind === 'play') {
-        // A subsequent play by this seat supersedes its old flight instead of waiting behind it.
-        if (active.has(key)) {cancel(active.get(key));active.delete(key);}
-        queue = queue.filter(item => lane(item.effect) !== key);
-      }
-      const afterPlay = fresh.filter(prior => prior.kind === 'play' && prior.seat === effect.seat && prior.sequence < effect.sequence).map(prior => prior.id);
-      const item = {effect, state:next, positions, animations:new Set(), afterPlay};
+    // A play is already on the felt for everyone the moment the state arrives.
+    for (const effect of fresh.filter(effect => effect.kind !== 'play')) {
+      const item = {effect, state:next, positions, animations:new Set()};
       if (!obsoleteIncoming(item)) queue.push(item);
     }
     pending(ui);
@@ -80,12 +72,12 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
   const center = rect => ({x:rect.left+rect.width/2, y:rect.top+rect.height/2});
   const relative = (state, seat) => (seat-state.localSeat+4)%4;
   function feltRect() {return doc.querySelector('#felt')?.getBoundingClientRect?.() || {left:0,top:0,width:800,height:600};}
-  function anchor(state, seat, played = false) {
+  function anchor(state, seat) {
     const rel = relative(state, seat), pos = ['bottom','right','top','left'][rel];
-    const selector = played ? '.seat[data-pos="' + pos + '"] .played-area' : rel === 0 ? '#hand-groups' : '.seat[data-pos="' + pos + '"] .player-badge';
+    const selector = rel === 0 ? '#hand-groups' : '.seat[data-pos="' + pos + '"] .player-badge';
     const rect = doc.querySelector(selector)?.getBoundingClientRect?.();
     if (rect?.width && rect?.height) return center(rect);
-    const felt = feltRect(), offsets = played ? [[.5,.69],[.73,.5],[.5,.32],[.27,.5]] : [[.5,.86],[.88,.5],[.5,.14],[.12,.5]];
+    const felt = feltRect(), offsets = [[.5,.86],[.88,.5],[.5,.14],[.12,.5]];
     return {x:felt.left+felt.width*offsets[rel][0], y:felt.top+felt.height*offsets[rel][1]};
   }
   function discardAnchor() {
@@ -112,17 +104,15 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     label.textContent = (state.seats[effect.seat]?.name || '玩家') + ' · ' + effect.label;
     label.style.left = mid.x + 'px';label.style.top = (mid.y-64) + 'px';host.appendChild(label);
     const animations = [], reduced = reducedMotion ?? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    const isPlay = effect.kind === 'play';
-    const duration = reduced ? (isPlay ? CARD_PLAY_REDUCED_MS : CARD_EFFECT_REDUCED_MS) : (isPlay ? CARD_PLAY_DURATION_MS : CARD_EFFECT_DURATION_MS);
-    const stagger = isPlay ? CARD_PLAY_STAGGER_MS : CARD_EFFECT_STAGGER_MS;
-    const fallback = reduced ? duration : (isPlay ? CARD_PLAY_FALLBACK_MS : CARD_EFFECT_FALLBACK_MS);
+    const duration = reduced ? CARD_EFFECT_REDUCED_MS : CARD_EFFECT_DURATION_MS;
+    const stagger = CARD_EFFECT_STAGGER_MS;
+    const fallback = reduced ? duration : CARD_EFFECT_FALLBACK_MS;
     const gap = Math.min(58, felt.width*.6/Math.max(1,effect.cards.length-1));
     for (let index = 0; index < effect.cards.length; index++) {
       const card = effect.cards[index], el = renderCard(card, {levelRank:state.bankLevel});el.classList.add('card-effect-fly');
       const spread = (index-(effect.cards.length-1)/2)*gap, stage = {x:mid.x+spread, y:mid.y};
       const from = effect.kind === 'gain' ? stage : (positions.get(card.id) || anchor(state,effect.seat));
-      let to = effect.kind === 'discard' ? discardAnchor() : effect.kind === 'play' ? anchor(state,effect.seat,true) : anchor(state,effect.kind === 'transfer' ? effect.targetSeat : effect.seat);
-      if (effect.kind === 'play') to = {...to,x:to.x+spread*.35};
+      const to = effect.kind === 'discard' ? discardAnchor() : anchor(state, effect.kind === 'transfer' ? effect.targetSeat : effect.seat);
       el.style.left = from.x + 'px';el.style.top = from.y + 'px';host.appendChild(el);
       const transform = (x,y,scale) => 'translate(calc(-50% + ' + x + 'px), calc(-50% + ' + y + 'px)) scale(' + scale + ')';
       const stageTransform = transform(stage.x-from.x,stage.y-from.y,1.12);
@@ -150,8 +140,7 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     const token = generation, starts = [];
     for (let i = 0; i < queue.length;) {
       const item = queue[i], key = lane(item.effect);
-      const waitingForPlay = item.afterPlay?.some(id => [...active.values(), ...queue].some(other => other.effect.id === id && other !== item));
-      if (active.has(key) || waitingForPlay) {i++;continue;}
+      if (active.has(key)) {i++;continue;}
       queue.splice(i,1);active.set(key,item);pending(ui);
       starts.push((async () => {
         try {await demonstrate(item);} catch {cancel(item);} finally {

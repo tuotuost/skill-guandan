@@ -37,8 +37,8 @@ async function connect(index) {
           if(before.hands[session.seat].length===next.hands[session.seat].length && handChanged(before.hands[session.seat],next.hands[session.seat]))sameLengthChanges++;
           for(const effect of newCardEffects(before,next,session.seenEffects)) {
             effectIds.add(effect.id);
-            const visible=effect.kind==='play' || effect.seat===session.seat || (effect.kind==='transfer' && effect.targetSeat===session.seat);
-            assert.ok(effect.cards.every(c=>visible?!!c.id:c.hidden===true && !c.id && !c.rank && !c.suit));
+            // Cards shown on the felt are public; only hands stay hidden.
+            assert.ok(effect.cards.every(c=>!!c.id && !c.hidden));
           }
         }
       } catch(e) {error=e;}
@@ -112,7 +112,7 @@ try {
   assert.ok(sessions.every(x=>new Set(x.state.finishOrder).size===4));
   console.log('PASS: real server hand settled after '+steps+' messages; active/passive skill interactions='+[...used].join(','));
   assert.ok(effectIds.size>0,'skill card effects must be broadcast');
-  console.log('PASS: '+effectIds.size+' unique skill animations; every client hand view matches card IDs; hidden effect faces protected; same-length changes='+sameLengthChanges);
+  console.log('PASS: '+effectIds.size+' unique skill animations; every client hand view matches card IDs; felt card faces public for all clients; same-length changes='+sameLengthChanges);
   sessions[0].ws.send(JSON.stringify({type:'rematch'}));
   await wait(()=>sessions.every(x=>x.state.phase==='skill_pick'),'rematch');
   assert.ok(sessions.every((x,i)=>x.state.skills.offered[i].length===2));
