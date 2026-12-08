@@ -79,6 +79,7 @@ npm run test:ui
 npm run test:turn-limit
 npm run test:mobile            # 手机布局、触控与客户端重连
 npm run test:mobile:lan        # 自带测试服务器，验证真实断线重连保座
+npm run test:name:lan          # 自带测试服务器，验证连接后改名建房/加入生效
 # 另开一个终端以 PORT=3081 启动服务器后验证四客户端联机
 npm run test:lan
 npm run test:reward:lan

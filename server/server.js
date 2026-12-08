@@ -54,6 +54,12 @@ function createRoomId() {
   return id;
 }
 
+/** Nickname supplied with create/join wins over the one registered at socket open. */
+function seatName(raw, fallback) {
+  const name = typeof raw === 'string' ? raw.trim().slice(0, 12) : '';
+  return name || fallback;
+}
+
 function roomPublic(room) {
   return {
     id: room.id,
@@ -185,7 +191,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'hello') {
       playerId = msg.playerId;
-      playerName = msg.name || playerName;
+      playerName = seatName(msg.name, playerName);
       // Supersede an older live socket for this same playerId (duplicate tab).
       const previous = sockets.get(playerId);
       if (previous && previous !== ws && previous.readyState === 1) {
@@ -207,6 +213,7 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'create_room') {
+      playerName = seatName(msg.name, playerName);
       leaveCurrent(playerId);
       const id = createRoomId();
       const state = createInitialState({ roomId: id });
@@ -228,6 +235,7 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'join_room') {
+      playerName = seatName(msg.name, playerName);
       const room = rooms.get(String(msg.roomId));
       if (!room) return send(ws, { type: 'error', message: '房间不存在' });
       if (room.state.phase !== PHASE.LOBBY) return send(ws, { type: 'error', message: '对局已开始' });

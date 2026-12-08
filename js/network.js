@@ -162,11 +162,13 @@ export class NetClient {
   }
 
   createRoom(goal = 'A') {
-    this.send({ type: 'create_room', goal });
+    // The name can be edited after `hello`; send it with the action so the server
+    // registers the current nickname instead of the one from socket open.
+    this.send({ type: 'create_room', goal, name: this.playerName });
   }
 
   joinRoom(roomId) {
-    this.send({ type: 'join_room', roomId: String(roomId) });
+    this.send({ type: 'join_room', roomId: String(roomId), name: this.playerName });
   }
 
   listRooms() {

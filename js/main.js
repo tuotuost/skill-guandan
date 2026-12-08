@@ -81,6 +81,13 @@ function playerName() {
   return $('#player-name')?.value?.trim() || net.playerName;
 }
 
+/** Keep the typed nickname for this connection AND for a later reconnect's hello. */
+function syncPlayerName() {
+  net.playerName = playerName();
+  localStorage.setItem('gd-name', net.playerName);
+  return net.playerName;
+}
+
 function syncGroupsFromHand() {
   ui.groups = reconcileHandGroups(state.hands?.[state.localSeat] || [], state.bankLevel, ui.arrangeMode, ui.groups);
 }
@@ -347,8 +354,7 @@ function scheduleAI() {
 
 function createLocalRoom() {
   const id = String(Math.floor(100000 + Math.random() * 900000));
-  net.playerName = playerName();
-  localStorage.setItem('gd-name', net.playerName);
+  syncPlayerName();
   let s = createInitialState({ roomId: id });
   s.phase = PHASE.LOBBY;
   s = addPlayer(s, 0, {
@@ -376,8 +382,7 @@ function joinLocalByCode(code) {
 
 function wire() {
   $('#btn-create').onclick = () => {
-    net.playerName = playerName();
-    localStorage.setItem('gd-name', net.playerName);
+    syncPlayerName();
     if (net.connected) net.createRoom('A');
     else createLocalRoom();
   };
@@ -385,13 +390,14 @@ function wire() {
   $('#btn-join').onclick = () => {
     const code = $('#join-code').value.trim();
     if (!code) return toast('请输入房间号');
-    net.playerName = playerName();
+    syncPlayerName();
     if (net.connected) net.joinRoom(code);
     else joinLocalByCode(code);
   };
 
   $('#btn-random-join').onclick = () => {
     if (net.connected && rooms.length) {
+      syncPlayerName();
       const open = rooms.find((r) => r.count < 4);
       if (open) net.joinRoom(open.id);
       else toast('没有可加入的房间');
@@ -654,7 +660,12 @@ function wire() {
   });
 
   const nameInput = $('#player-name');
-  if (nameInput && !nameInput.value) nameInput.value = net.playerName;
+  if (nameInput) {
+    if (!nameInput.value) nameInput.value = net.playerName;
+    // A reconnect sends `hello` with net.playerName, so persist edits as they happen.
+    nameInput.addEventListener('change', syncPlayerName);
+    nameInput.addEventListener('blur', syncPlayerName);
+  }
 }
 
 function onPlay() {
