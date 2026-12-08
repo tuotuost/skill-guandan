@@ -212,6 +212,8 @@ html, body {
   color: #fff;
 }
 .btn-lg { padding: 12px 28px; font-size: 1rem; border-radius: 24px; }
+.btn-compact { padding: 6px 12px; font-size: .8rem; border-radius: 16px; }
+.btn-compact.armed { outline: 2px solid #fff; box-shadow: 0 0 0 4px rgba(198, 40, 40, .45); }
 
 /* ========== ROOM WAIT ========== */
 .room-wait {
@@ -287,6 +289,7 @@ html, body {
   background: linear-gradient(180deg, #2a1c12, #1a120c);
   z-index: 5;
 }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .scoreboard {
   display: flex;
   align-items: stretch;

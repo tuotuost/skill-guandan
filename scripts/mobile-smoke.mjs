@@ -202,3 +202,17 @@ test('dropped socket reconnects with the same playerId and flushes a queued move
     }
   }
 });
+
+test('mid-game dissolve is host-only, two-tap confirmed and kicks the whole room', () => {
+  assert.match(html, /id="btn-dissolve-room"[^>]*aria-label="解散房间，把房间内所有玩家退回大厅"/);
+  assert.match(html, /class="btn btn-danger btn-compact hidden" id="btn-dissolve-room"/);
+  assert.match(styles, /\.topbar-actions\s*\{/);
+  assert.match(mobile, /#btn-dissolve-room[^{]*\{[^}]*white-space: nowrap/);
+  assert.match(uiSrc, /classList\.toggle\('hidden', !\(ui\.online && state\.seats\[state\.localSeat\]\?\.isHost\)/);
+  assert.match(mainSrc, /function requestDissolve\(btn\)/);
+  assert.match(mainSrc, /再点一次确认/);
+  assert.match(serverSrc, /仅房主可解散房间/);
+  assert.match(serverSrc, /function dissolveRoom\(room\)/);
+  assert.match(serverSrc, /\{ type: 'left', reason: 'dissolved' \}/);
+  assert.match(mainSrc, /msg\?\.reason === 'dissolved'/);
+});

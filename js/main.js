@@ -98,6 +98,7 @@ function refreshLobby() {
 }
 
 function refresh() {
+  ui.online = mode === 'online';
   if (mode !== 'online') syncTurnClock(state, localTurnClock);
   if (state.phase === PHASE.LOBBY && !state.roomId) {
     clearTurnTimer();
@@ -378,6 +379,44 @@ function joinLocalByCode(code) {
   net.joinRoom(code);
 }
 
+/* ---------- Dissolve room (host-only, usable during a game) ---------- */
+
+let dissolveArmed = null;
+
+function resetDissolveArm() {
+  if (!dissolveArmed) return;
+  clearTimeout(dissolveArmed.timer);
+  dissolveArmed.btn.textContent = dissolveArmed.label;
+  dissolveArmed.btn.classList.remove('armed');
+  dissolveArmed = null;
+}
+
+/** Two taps instead of a blocking dialog, so a stray tap never kicks the room. */
+function requestDissolve(btn) {
+  if (!btn) return;
+  if (dissolveArmed?.btn === btn) {
+    resetDissolveArm();
+    dissolveRoom();
+    return;
+  }
+  resetDissolveArm();
+  const label = btn.textContent;
+  btn.textContent = '再点一次确认';
+  btn.classList.add('armed');
+  toast('再点一次确认：所有玩家会被退回大厅');
+  dissolveArmed = { btn, label, timer: setTimeout(resetDissolveArm, 4000) };
+}
+
+function dissolveRoom() {
+  const online = mode === 'online';
+  if (online) net.dissolve();
+  clearTurnTimer();
+  setState(dissolveToLobby(state));
+  mode = 'local';
+  refreshLobby();
+  toast(online ? '已请求解散房间' : '房间已解散');
+}
+
 /* ---------- Buttons ---------- */
 
 function wire() {
@@ -645,14 +684,8 @@ function wire() {
     setState(rematchSameRoom(state));
   };
 
-  $('#btn-dissolve').onclick = () => {
-    if (mode === 'online') net.dissolve();
-    clearTurnTimer();
-    setState(dissolveToLobby(state));
-    mode = 'local';
-    refreshLobby();
-    toast('房间已解散');
-  };
+  $('#btn-dissolve').onclick = () => requestDissolve($('#btn-dissolve'));
+  $('#btn-dissolve-room').onclick = () => requestDissolve($('#btn-dissolve-room'));
 
   bindHandSelection(ui, () => {
     // selection changed via click/drag — keep timer visible
@@ -820,12 +853,13 @@ function wireNet() {
 
   net.on('error', (msg) => toast(msg.message || '错误'));
 
-  net.on('left', () => {
+  net.on('left', (msg) => {
     clearTurnTimer();
     setState(dissolveToLobby(state));
     mode = 'local';
     refreshLobby();
     net.listRooms();
+    if (msg?.reason === 'dissolved') toast('房主已解散房间，可以重新建房');
   });
 
   // A dropped socket must NOT throw the player back to the lobby: the server

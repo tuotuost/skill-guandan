@@ -158,6 +158,12 @@ export function renderTable(state, ui) {
   renderSkillBanner(state, ui);
   renderSkillConfirm(state, ui);
 
+  // Only the online host can kick everyone out mid-game (bug recovery / restart).
+  const dissolveRoomBtn = $('#btn-dissolve-room');
+  if (dissolveRoomBtn) {
+    dissolveRoomBtn.classList.toggle('hidden', !(ui.online && state.seats[state.localSeat]?.isHost));
+  }
+
   $('#center-msg').textContent = state.message || '';
 
   const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;

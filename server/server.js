@@ -348,7 +348,22 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type === 'dissolve' || msg.type === 'leave_room') {
+    if (msg.type === 'dissolve') {
+      const room = roomOf(playerId);
+      if (!room) {
+        send(ws, { type: 'left' });
+        broadcastLobby();
+        return;
+      }
+      const seat = findSeat(room, playerId);
+      if (seat < 0 || !room.state.seats[seat]?.isHost) {
+        return send(ws, { type: 'error', message: '仅房主可解散房间' });
+      }
+      dissolveRoom(room);
+      return;
+    }
+
+    if (msg.type === 'leave_room') {
       leaveCurrent(playerId);
       send(ws, { type: 'left' });
       broadcastLobby();
@@ -432,6 +447,19 @@ function scheduleLeave(playerId) {
     if (stillRoom && rooms.has(stillRoom.id)) sendState(stillRoom);
   }, grace);
   leaveTimers.set(playerId, timer);
+}
+
+/** Host-only hard reset: every human goes back to the lobby so a stuck game can be restarted. */
+function dissolveRoom(room) {
+  clearTimeout(room.aiTimer);
+  rooms.delete(room.id);
+  for (const pid of room.seatPlayers.values()) {
+    cancelLeave(pid);
+    const ws = sockets.get(pid);
+    if (ws && ws.readyState === 1) send(ws, { type: 'left', reason: 'dissolved' });
+  }
+  room.seatPlayers.clear();
+  broadcastLobby();
 }
 
 function leaveCurrent(playerId) {

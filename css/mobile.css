@@ -107,6 +107,8 @@
   .scoreboard .val { font-size: 1rem; }
   .goal-chip { margin-left: 5px; padding: 3px 6px; font-size: 0.65rem; white-space: nowrap; }
   #btn-view-skills { font-size: 0.7rem; padding: 6px 8px; border-radius: 14px; }
+  .topbar-actions { gap: 4px; }
+  #btn-dissolve-room { font-size: 0.68rem; padding: 6px 8px; border-radius: 14px; white-space: nowrap; }
 
   /* ---------- felt: all four seats visible ---------- */
   .felt {
