@@ -8,7 +8,7 @@ import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAct
 import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
-import {renderCard, renderHand, visiblePlayedCards} from '../js/ui.js';
+import {renderCard, renderHand, visiblePlayedCards, cardFaceUrl} from '../js/ui.js';
 import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS} from '../js/card-animation-timing.js';
 const card=(rank,suit='S')=>createCard(rank,suit,77);
 const cards=(...ranks)=>ranks.map((r,i)=>card(r,['S','C','D','H'][i%4]));
@@ -64,7 +64,8 @@ test('hand sync preserves valid selection and resets manual layout on a new deal
   const ui={arrangeMode:'manual',groups:reconcileHandGroups(before.hands[0],before.bankLevel),selected:new Set([keep.id])};
   syncHandView(before,after,ui);assert.deepEqual([...ui.selected],[keep.id]);
   const next=copy(after);next.skills.pickDeadline++;
-  syncHandView(after,next,ui);assert.equal(ui.arrangeMode,'none');
+  // A new deal returns to the arranged 牌墙, matching the reference game.
+  syncHandView(after,next,ui);assert.equal(ui.arrangeMode,'auto');
 });
 
 test('player hint returns bombs even when AI deliberately preserves them',()=>{
@@ -275,6 +276,22 @@ test('consecutive ordinary plays never accumulate flights or hide table cards',(
     assert.equal(renderer.getPending(),0);assert.equal(visiblePlayedCards(after,1).length,1);before=after;
   }
   await Promise.all(runs);assert.equal(doc.animations.length,0);assert.equal(ui.pendingPlayIds,undefined);
+}));
+test('real card art maps every rank/suit and both jokers to an asset',()=>{
+  for(const suit of ['S','H','C','D'])for(const rank of RANKS)
+    assert.equal(cardFaceUrl(card(rank,suit)),`assets/cards/${rank}-${suit}.png`);
+  assert.equal(cardFaceUrl(createCard('BJ','BJ',0)),'assets/cards/BJ.png');
+  assert.equal(cardFaceUrl(createCard('SJ','SJ',0)),'assets/cards/SJ.png');
+});
+test('renderCard keeps the CSS face as fallback when the art fails to load',()=>withDoc({},()=>{
+  const el=renderCard(card('A','H'),{selectable:true});
+  assert.ok(el.classList.contains('photo'));
+  const img=el.children.find(c=>c.className==='card-face');
+  assert.equal(img.src,'assets/cards/A-H.png');
+  assert.match(el.innerHTML,/>A<\/div>/);
+  img.onerror();
+  assert.ok(!el.classList.contains('photo'));
+  assert.ok(!renderCard({id:'hidden',hidden:true}).classList.contains('photo'));
 }));
 test('ordinary play and skill-gained cards both keep public faces for every viewer',()=>{
   const before=base(),after=playCards(before,0,[before.hands[0][0]]).state;

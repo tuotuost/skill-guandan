@@ -44,7 +44,7 @@ const ui = {
   selected: new Set(),
   pendingGainIds: new Set(),
   groups: null,
-  arrangeMode: 'none', // none | auto | manual
+  arrangeMode: 'auto', // none | auto | manual
   manualSpecs: [],
   turnSecondsLeft: null,
   skillPickSecondsLeft: null,
@@ -143,7 +143,7 @@ function maybeFinishSkillPick() {
   if (mode === 'online') return; // server deals
   const s = finishSkillPickAndDeal(state);
   ui.selected = new Set();
-  ui.arrangeMode = 'none';
+  ui.arrangeMode = 'auto';
   ui.groups = null;
   ui.skillDraft = {};
   setState(s);
@@ -368,7 +368,7 @@ function createLocalRoom() {
   mode = 'local';
   ui.selected = new Set();
   ui.groups = null;
-  ui.arrangeMode = 'none';
+  ui.arrangeMode = 'auto';
   setState(s);
   toast(`房间 ${id} 已创建`);
 }
@@ -479,7 +479,7 @@ function wire() {
     let s = fillAI(state);
     s = startMatch(s);
     ui.selected = new Set();
-    ui.arrangeMode = 'none';
+    ui.arrangeMode = 'auto';
     ui.groups = null;
     ui.skillDraft = {};
     setState(s);
@@ -604,19 +604,9 @@ function wire() {
   $('#btn-pass').onclick = () => onPass();
   $('#btn-hint').onclick = () => applyHint();
 
-  // 一键理: toggle — first arranges all; second restores entire hand
+  // 一键理: the hand wall is the default view, so this always re-sorts it.
   $('#btn-arrange').onclick = () => {
     const hand = state.hands[state.localSeat] || [];
-    if (ui.arrangeMode === 'auto') {
-      ui.arrangeMode = 'none';
-      ui.manualSpecs = [];
-      ui.selected = new Set();
-      clearHintMemory();
-      ui.groups = defaultArrange(hand, state.bankLevel);
-      afterArrangeRender();
-      toast('已取消一键理牌');
-      return;
-    }
     ui.arrangeMode = 'auto';
     ui.manualSpecs = [];
     ui.selected = new Set();
@@ -820,7 +810,7 @@ function resetOnlineView() {
   cardEffects.reset(ui);
   ui.selected = new Set();
   ui.groups = null;
-  ui.arrangeMode = 'none';
+  ui.arrangeMode = 'auto';
   ui.skillDraft = {};
   clearHintMemory();
 }
@@ -837,7 +827,7 @@ function wireNet() {
     cardEffects.reset(ui);
     state = msg.state;
     state.localSeat = msg.localSeat ?? state.localSeat;
-    ui.arrangeMode = 'none';
+    ui.arrangeMode = 'auto';
     syncGroupsFromHand();
     ui.selected = new Set();
     refresh();

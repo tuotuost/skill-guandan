@@ -28,6 +28,13 @@ export function toast(msg) {
   setTimeout(() => t.remove(), 2000);
 }
 
+/** Real card art from assets/cards (基础牌面): 13 ranks x 4 suits + 2 jokers. */
+export function cardFaceUrl(card) {
+  if (card.suit === 'BJ') return 'assets/cards/BJ.png';
+  if (card.suit === 'SJ') return 'assets/cards/SJ.png';
+  return `assets/cards/${card.rank}-${card.suit}.png`;
+}
+
 export function renderCard(card, {
   tiny = false, selectable = false, selected = false, disabled = false, levelRank = '2',
 } = {}) {
@@ -55,6 +62,17 @@ export function renderCard(card, {
   el.dataset.id = card.id;
   if (selectable && !disabled) el.dataset.selectable = '1';
   if (disabled) el.dataset.disabled = '1';
+  // The CSS-drawn face above stays in the DOM as a fallback: if the art is
+  // missing, dropping `photo` brings the original rank/suit back instantly.
+  el.classList.add('photo');
+  const face = document.createElement('img');
+  face.className = 'card-face';
+  face.src = cardFaceUrl(card);
+  face.alt = card.suit === 'BJ' ? '大王' : card.suit === 'SJ' ? '小王'
+    : `${SUIT_SYMBOL[card.suit]}${displayRank(card)}`;
+  face.draggable = false;
+  face.onerror = () => el.classList.remove('photo');
+  el.appendChild(face);
   return el;
 }
 

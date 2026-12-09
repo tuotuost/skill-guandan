@@ -1,0 +1,419 @@
+/**
+ * Figma art layer - real fills exported from the "局内+玩法 / 经典" design file.
+ * Load order: styles.css -> figma-theme.css -> mobile.css, so every responsive
+ * rule in mobile.css still wins. Each image sits on top of the original CSS
+ * gradient: if an asset is missing, the old hand-drawn UI is the fallback.
+ *
+ * Desktop layout is measured against the 1334x750 "牌桌" canvas and the
+ * in-game recording. `--s` is one design pixel expressed in viewport units,
+ * so every position/size below scales together instead of drifting.
+ */
+
+/* Table felt: the exact 1334x750 composed canvas (green oval + wooden rim). */
+.felt {
+  border-radius: 24px;
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.04)),
+    url('../assets/table-bg-1334.png'),
+    radial-gradient(ellipse at 50% 45%, #0d8a68 0%, var(--felt) 45%, var(--felt-deep) 100%);
+  background-size: cover, 100% 100%, cover;
+  background-position: center, center, center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Pill buttons: the two real skins exported from the design file. */
+.btn-primary, .btn-blue {
+  background-size: 100% 100%, 100% 100%;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+.btn-primary {
+  background-image:
+    url('../assets/btn-yellow.png'),
+    linear-gradient(180deg, #ffd56a, #f0a020);
+  color: #5a3a00;
+}
+.btn-blue {
+  background-image:
+    url('../assets/btn-blue.png'),
+    linear-gradient(180deg, #4a9af5, #2b6cb0);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Official wordmark in the lobby header; scales down on small screens. */
+.lobby-logo {
+  display: block;
+  height: 34px;
+  width: auto;
+  max-width: 108px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: brightness(1.15);
+  pointer-events: none;
+}
+
+/* Bean icon for the point badge; original gold disc stays as fallback. */
+.points-row .pt-label {
+  background-image:
+    url('../assets/icon-bean.png'),
+    linear-gradient(145deg, #d4a017, #8a5a00);
+  background-size: contain, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  color: transparent;
+}
+
+/* 基础牌面: real card art. The CSS rank/suit stay in the DOM but are hidden
+   while `photo` is present, so a missing PNG automatically falls back to them. */
+.card.photo { padding-top: 0; }
+.card.photo .rank, .card.photo .suit { display: none; }
+.card .card-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  border-radius: 5px;
+  pointer-events: none;
+  user-select: none;
+}
+.card.photo .level-mark { z-index: 2; }
+/* Figma card back instead of the CSS hatch. */
+.card.back {
+  background: url('../assets/card-back.png') center / 100% 100% no-repeat, #22507e;
+  border-color: transparent;
+}
+
+/* The "经典 · 牌桌" canvas has a faint 大掼蛋 wordmark at its centre. */
+.felt::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  transform: translate(-50%, -50%);
+  width: min(265px, 34vw);
+  aspect-ratio: 265 / 118;
+  background: url('../assets/watermark.png') center / contain no-repeat;
+  opacity: 0.12;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Real avatar art + the white square frame from the design file. */
+.player-badge .av, .player-badge.opponent .av {
+  position: relative;
+  background-color: #243b57;
+  background-image: url('../assets/avatar-1.png');
+  background-size: cover;
+  background-position: center;
+  color: transparent;
+  overflow: visible;
+  text-shadow: none;
+}
+.player-badge .av::after {
+  content: '';
+  position: absolute;
+  inset: -8%;
+  background: url('../assets/avatar-frame-white.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.seat-top .av { background-image: url('../assets/avatar-3.png'); }
+.seat-left .av { background-image: url('../assets/avatar-2.png'); }
+.seat-right .av { background-image: url('../assets/avatar-4.png'); }
+.bottom-row > .player-badge .av { background-image: url('../assets/avatar-1.png'); }
+
+/* Rank plate behind the 队友 / 对手 / 自己 tag. */
+.player-badge .tag {
+  background: url('../assets/badge-rank.png') center / 100% 100% no-repeat, var(--seat-blue);
+  color: #fff8e1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  border-radius: 0;
+  min-width: 46px;
+  text-align: center;
+}
+.player-badge.opponent .tag { background-color: var(--seat-red); }
+
+/* Tool bar: real icons from the same design file. */
+#btn-reset-sel, #btn-arrange, #btn-manual-arrange {
+  background-repeat: no-repeat, no-repeat;
+  background-position: 10px center, center;
+  background-size: 18px 20px, 100% 100%;
+  padding-left: 32px;
+}
+#btn-reset-sel { background-image: url('../assets/icon-restore.png'), linear-gradient(180deg, #7b5bd6, #5934ab); }
+#btn-arrange { background-image: url('../assets/icon-auto-sort.png'), linear-gradient(180deg, #4a9af5, #2b6cb0); }
+#btn-manual-arrange { background-image: url('../assets/icon-sort.png'), url('../assets/chip-green.png'), linear-gradient(180deg, #3ab982, #1f8a5d); background-size: 18px 20px, 100% 100%, 100% 100%; }
+
+/* Goal chip and top HUD use the real orange capsule from the design file. */
+.goal-chip {
+  background: url('../assets/chip-orange.png') center / 100% 100% no-repeat, rgba(0, 0, 0, 0.35);
+  color: #6b3a00;
+}
+.goal-chip strong { color: #6b3a00; }
+
+/* Element proportions from the 1334x750 牌桌 canvas: opponents sit around 27%
+   of the height, not 38%. mobile.css overrides these on phones. */
+.seat-left, .seat-right { top: 28%; }
+
+@media (max-width: 700px), (max-height: 520px) and (pointer: coarse) {
+  .lobby-logo { height: 24px; max-width: 76px; }
+  .btn-primary, .btn-blue { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28); }
+  .felt { background-size: cover, cover, cover; background-position: center, center 38%, center; }
+  .felt::before { width: min(150px, 42vw); top: 40%; opacity: 0.1; }
+  .player-badge .av, .player-badge.opponent .av { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.65); }
+  .player-badge .av::after { display: none; }
+  .player-badge .tag { min-width: 0; }
+  #btn-reset-sel, #btn-arrange, #btn-manual-arrange { padding-left: 12px; background-size: 0 0, 100% 100%; }
+}
+
+/* ===== Desktop / landscape: the 1334x750 canvas, one design pixel = --s ===== */
+@media (min-width: 701px) and (min-height: 401px) {
+  :root {
+    --s: min(0.07496vw, 0.13333vh);
+    --card-w: calc(96 * var(--s));
+    --card-h: calc(135 * var(--s));
+    --stack-overlap-y: calc(-83 * var(--s));
+    --row-overlap-x: calc(-8 * var(--s));
+    --unsorted-overlap-x: calc(-8 * var(--s));
+  }
+  .table-screen { background: transparent; }
+  .felt { margin: 0; border-radius: 0; }
+
+  /* Top HUD floats over the felt like the canvas. */
+  .table-topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 6;
+    padding: calc(10 * var(--s)) calc(16 * var(--s));
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.3), transparent);
+    pointer-events: none;
+  }
+  .table-topbar > div, .topbar-actions { pointer-events: auto; }
+  .scoreboard {
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: calc(8 * var(--s));
+    font-size: calc(13 * var(--s));
+  }
+  .goal-chip {
+    border-radius: 0;
+    font-size: calc(13 * var(--s));
+    height: calc(38 * var(--s));
+    display: flex;
+    align-items: center;
+  }
+  .scoreboard .col { padding: calc(4 * var(--s)) calc(10 * var(--s)); min-width: calc(46 * var(--s)); }
+  .scoreboard .lbl { font-size: calc(10 * var(--s)); }
+  .scoreboard .val { font-size: calc(19 * var(--s)); }
+  .goal-chip { margin-left: calc(8 * var(--s)); padding: calc(5 * var(--s)) calc(10 * var(--s)); }
+  .topbar-actions { margin-right: calc(220 * var(--s)); }
+  .topbar-actions .btn { padding: calc(5 * var(--s)) calc(10 * var(--s)); font-size: calc(11 * var(--s)); border-radius: 14px; opacity: 0.86; }
+  /* Top-right rule / record / more icons straight from the design file. */
+  .table-topbar::after {
+    content: '';
+    position: fixed;
+    right: calc(14 * var(--s));
+    top: calc(6 * var(--s));
+    width: calc(190 * var(--s));
+    height: calc(66 * var(--s));
+    background:
+      url('../assets/icon-rule.png') left center / calc(48 * var(--s)) auto no-repeat,
+      url('../assets/icon-record.png') calc(66 * var(--s)) center / calc(48 * var(--s)) auto no-repeat,
+      url('../assets/icon-more.png') calc(132 * var(--s)) center / calc(48 * var(--s)) auto no-repeat;
+    pointer-events: none;
+    opacity: 0.95;
+  }
+
+  /* Canvas-style portrait player badges: big framed avatar above name and beans. */
+  .player-badge {
+    flex-direction: column;
+    gap: calc(3 * var(--s));
+    padding: 0;
+    background: transparent;
+    text-align: center;
+    min-width: calc(100 * var(--s));
+  }
+  .player-badge .av {
+    width: calc(88 * var(--s));
+    height: calc(88 * var(--s));
+    border-radius: calc(12 * var(--s));
+    font-size: calc(16 * var(--s));
+  }
+  .player-badge .meta { font-size: calc(11 * var(--s)); line-height: 1.35; }
+  .player-badge .name, .player-badge .count, .points-row .pts {
+    color: #fff5d8;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  }
+  .player-badge .tag { font-size: calc(10 * var(--s)); min-width: calc(58 * var(--s)); padding: calc(2 * var(--s)) calc(4 * var(--s)); }
+  .points-row .pt-label { width: calc(16 * var(--s)); height: calc(16 * var(--s)); }
+
+  /* Seats: teammates top-centre, opponents at 27% height, cards beside them. */
+  .seat { gap: calc(4 * var(--s)); }
+  .seat-top { top: calc(8 * var(--s)); left: 50%; transform: translateX(-50%); }
+  .seat-top .played-area { min-height: calc(113 * var(--s)); }
+  .seat-left { left: calc(12 * var(--s)); top: calc(205 * var(--s)); flex-direction: row; align-items: flex-start; }
+  .seat-right { right: calc(12 * var(--s)); top: calc(205 * var(--s)); flex-direction: row-reverse; align-items: flex-start; }
+  .seat-left .played-area, .seat-right .played-area {
+    min-height: calc(110 * var(--s));
+    max-width: calc(300 * var(--s));
+    flex-wrap: nowrap;
+  }
+  .seat-left .seat-skills, .seat-right .seat-skills, .seat-top .seat-skills { max-width: calc(120 * var(--s)); }
+
+  /* Played cards are public and sit in the middle band, not under any badge. */
+  .played-area { gap: calc(1 * var(--s)); }
+  .played-area .card.tiny { width: calc(54 * var(--s)); height: calc(76 * var(--s)); }
+  .felt::before { top: 36%; width: calc(265 * var(--s)); opacity: 0.16; }
+  .center-prompt { top: 20%; }
+  .center-prompt .msg { font-size: calc(15 * var(--s)); }
+  .discard-pile { top: 62%; left: 90%; width: calc(38 * var(--s)); height: calc(52 * var(--s)); }
+
+  /* Hand wall: bottom aligned at y=665 (85px from the bottom of the canvas). */
+  .seat-bottom {
+    bottom: calc(62 * var(--s));
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    z-index: 3;
+  }
+  .seat-bottom > .played-area {
+    position: fixed;
+    left: 50%;
+    top: calc(338 * var(--s));
+    transform: translateX(-50%);
+    min-height: calc(50 * var(--s));
+    z-index: 4;
+  }
+  .bottom-row {
+    display: block;
+    width: 100%;
+  }
+  .bottom-row > .player-badge {
+    position: fixed;
+    left: calc(12 * var(--s));
+    bottom: calc(10 * var(--s));
+    z-index: 5;
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    gap: calc(8 * var(--s));
+  }
+  .bottom-row .hand-area { width: 100%; gap: 0; }
+
+  /* Columns of real cards from autoArrange, exactly like 大掼蛋's 牌墙. */
+  .hand-groups, .hand-groups.mode-smart, .hand-groups.mode-auto,
+  .hand-groups.mode-manual, .hand-groups.mode-none {
+    gap: calc(2 * var(--s));
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: visible;
+    justify-content: safe center;
+    align-items: flex-end;
+    padding: 0 calc(8 * var(--s));
+    max-width: calc(1180 * var(--s));
+    margin: 0 auto;
+    scrollbar-width: none;
+  }
+  .hand-groups::-webkit-scrollbar { display: none; }
+  .hand-group { gap: calc(1 * var(--s)); }
+  .hand-group .stack .card { box-shadow: 0 calc(2 * var(--s)) calc(5 * var(--s)) rgba(0,0,0,.45); }
+  .hand-group .stack .card.selected { transform: translateY(calc(-18 * var(--s))); outline-width: calc(3 * var(--s)); }
+  .group-label {
+    font-size: calc(11 * var(--s));
+    padding: calc(1 * var(--s)) calc(6 * var(--s));
+    border-radius: calc(3 * var(--s));
+    margin-top: calc(2 * var(--s));
+  }
+  .card .rank { font-size: calc(20 * var(--s)); }
+  .card .suit { font-size: calc(22 * var(--s)); }
+  .card .level-mark { font-size: calc(10 * var(--s)); padding: calc(1 * var(--s)) calc(3 * var(--s)); }
+
+  /* Action bar in the centre of the felt (不出 / 提示 / 计时 / 出牌). */
+  .action-bar {
+    position: fixed;
+    left: 50%;
+    top: calc(248 * var(--s));
+    transform: translateX(-50%);
+    z-index: 6;
+    min-height: 0;
+    gap: calc(14 * var(--s));
+    flex-wrap: nowrap;
+  }
+  /* Canvas order: 不出 -> countdown -> 提示 -> 出牌. */
+  .action-bar #btn-pass { order: 1; }
+  .action-bar .turn-timer { order: 2; }
+  .action-bar #btn-hint { order: 3; }
+  .action-bar #btn-play { order: 4; }
+  .action-bar .btn-lg {
+    width: calc(195 * var(--s));
+    height: calc(72 * var(--s));
+    padding: 0;
+    font-size: calc(26 * var(--s));
+    font-weight: 800;
+    border-radius: calc(36 * var(--s));
+    letter-spacing: calc(3 * var(--s));
+    border: 0;
+  }
+  #btn-pass { background-image: url('../assets/btn-blue.png'), linear-gradient(180deg, #4a9af5, #2b6cb0); color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  #btn-play { color: #7a3d00; }
+  .turn-timer {
+    width: calc(72 * var(--s));
+    height: calc(72 * var(--s));
+    font-size: calc(28 * var(--s));
+    border-width: calc(2 * var(--s));
+  }
+
+  /* Bottom-right tool bar and skill chips; bottom-centre suit legend. */
+  .tool-bar {
+    position: fixed;
+    right: calc(10 * var(--s));
+    bottom: calc(10 * var(--s));
+    z-index: 6;
+    width: auto;
+    gap: calc(8 * var(--s));
+    padding: 0;
+    justify-content: flex-end;
+  }
+  .tool-bar #btn-manual-arrange {
+    background-size: calc(22 * var(--s)) calc(24 * var(--s)), 100% 100%, 100% 100%;
+  }
+  .tool-bar .btn {
+    height: calc(46 * var(--s));
+    padding: 0 calc(18 * var(--s)) 0 calc(38 * var(--s));
+    font-size: calc(16 * var(--s));
+    border-radius: calc(23 * var(--s));
+    background-position: calc(12 * var(--s)) center, center;
+    background-size: calc(22 * var(--s)) calc(24 * var(--s)), 100% 100%;
+  }
+  .my-skills {
+    position: fixed;
+    right: calc(10 * var(--s));
+    bottom: calc(66 * var(--s));
+    z-index: 6;
+    min-width: 0;
+    gap: calc(6 * var(--s));
+    padding: 0;
+  }
+  .my-skills .skill-icon { width: calc(46 * var(--s)); height: calc(46 * var(--s)); }
+  .felt::after {
+    content: '♠  ♥  ♣  ♦';
+    position: fixed;
+    left: 50%;
+    bottom: calc(10 * var(--s));
+    transform: translateX(-50%);
+    width: calc(330 * var(--s));
+    height: calc(46 * var(--s));
+    border-radius: calc(23 * var(--s));
+    background: rgba(0, 0, 0, 0.36);
+    color: #ffdf8a;
+    font-size: calc(24 * var(--s));
+    letter-spacing: calc(10 * var(--s));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 1;
+  }
+}

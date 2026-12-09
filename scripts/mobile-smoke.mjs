@@ -216,3 +216,17 @@ test('mid-game dissolve is host-only, two-tap confirmed and kicks the whole room
   assert.match(serverSrc, /\{ type: 'left', reason: 'dissolved' \}/);
   assert.match(mainSrc, /msg\?\.reason === 'dissolved'/);
 });
+
+test('table art layer scales against the 1334x750 canvas and the hand opens as a wall', () => {
+  const theme = read('css/figma-theme.css');
+  // One design pixel, so positions never drift apart when the window resizes.
+  assert.match(theme, /--s: min\(0\.07496vw, 0\.13333vh\)/);
+  assert.match(theme, /--card-w: calc\(96 \* var\(--s\)\)/);
+  assert.match(theme, /url\('\.\.\/assets\/table-bg-1334\.png'\)/);
+  assert.match(theme, /url\('\.\.\/assets\/avatar-frame-white\.png'\)/);
+  assert.match(theme, /url\('\.\.\/assets\/badge-rank\.png'\)/);
+  assert.ok(html.indexOf('css/figma-theme.css') < html.indexOf('css/mobile.css'));
+  // The default hand view is the arranged 牌墙, not the flat unsorted row.
+  assert.match(mainSrc, /arrangeMode: 'auto'/);
+  assert.match(read('js/hand-view.js'), /if\(newHand\)\{ui\.arrangeMode='auto';ui\.groups=null;\}/);
+});
