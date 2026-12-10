@@ -231,9 +231,12 @@
       <!-- Skill description panel -->
       <div id="skill-desc-panel" class="skill-modal hidden">
         <div class="skill-modal-card">
+          <!-- 顶部标题区固定，只有 .skill-modal-scroll 内的内容会滚动，滚上来也不会进入标题区 -->
           <div class="skill-modal-title" id="skill-desc-title"></div>
-          <div class="skill-modal-body" id="skill-desc-body"></div>
-          <div class="skill-modal-meta" id="skill-desc-meta"></div>
+          <div class="skill-modal-scroll">
+            <div class="skill-modal-body" id="skill-desc-body"></div>
+            <div class="skill-modal-meta" id="skill-desc-meta"></div>
+          </div>
           <button class="btn btn-ghost" id="btn-skill-desc-close">关闭</button>
         </div>
       </div>

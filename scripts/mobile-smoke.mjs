@@ -741,9 +741,9 @@ test('技能选择界面放大、约战广场三列房间卡片与图4工具栏�
   // 图1 红字：标题/卡片/文字同步放大，内容尽量占面板 80%
   assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1180 \* var\(--s\)\)[\s\S]*?min-height: calc\(620 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?font-size: calc\(48 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(460 \* var\(--s\)\)[\s\S]*?min-height: calc\(250 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(32 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \.sk-line \{[\s\S]*?font-size: calc\(20 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(534 \* var\(--s\)\)[\s\S]*?min-height: calc\(320 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(38 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \.sk-line \{[\s\S]*?font-size: calc\(24 \* var\(--s\)\)/);
   // 图3：左侧模式页签含「技能」，卡片网格固定 3 列，标题栏/详情按钮
   assert.match(html, /<button class="lobby-tab active">技能<\/button>/);
   assert.match(html, /<button class="lobby-tab" disabled title="Demo 技能掼蛋">转蛋<\/button>/);
@@ -775,11 +775,15 @@ test('四家回合倒计时用小鸡计时器 UI 且位置落在参考稿标注�
   assert.match(ui, /seat === active && seat !== state\.localSeat/);
 });
 
-test('技能查看与本局技能组弹窗：标题上移放大、正文放大、不显示右侧滚动条', () => {
+test('技能查看与本局技能组弹窗：固定头部、独立滚动内容区、正文放大', () => {
   const theme = read('css/figma-theme.css');
-  assert.match(theme, /\.skill-modal-card \{[\s\S]*?width: calc\(980 \* var\(--s\)\)[\s\S]*?padding: calc\(58 \* var\(--s\)\)[\s\S]*?scrollbar-width: none;/);
-  assert.match(theme, /\.skill-modal-card::-webkit-scrollbar \{ display: none; \}/);
-  assert.match(theme, /\.skill-modal-title \{ font-size: calc\(42 \* var\(--s\)\)/);
+  const html = read('index.html');
+  assert.match(theme, /\.skill-modal-card \{[\s\S]*?width: calc\(980 \* var\(--s\)\)[\s\S]*?display: flex; flex-direction: column;[\s\S]*?overflow: hidden;/);
+  assert.match(theme, /\.skill-modal-title \{[\s\S]*?flex: 0 0 auto;[\s\S]*?align-self: center;/);
+  assert.match(theme, /\.skill-modal-scroll \{[\s\S]*?flex: 1 1 auto; min-height: 0;[\s\S]*?overflow-y: auto;[\s\S]*?scrollbar-width: none;/);
+  assert.match(theme, /\.skill-modal-scroll::-webkit-scrollbar \{ display: none; \}/);
+  assert.match(html, /<div class="skill-modal-scroll">/);
+  assert.match(theme, /\.skill-modal-title \{[\s\S]*?font-size: calc\(42 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-modal-title::before \{ width: calc\(62 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-modal-body \{ font-size: calc\(22 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-modal-meta \{ font-size: calc\(19 \* var\(--s\)\)/);
@@ -788,8 +792,9 @@ test('技能查看与本局技能组弹窗：标题上移放大、正文放大�
   assert.match(theme, /\.skill-overview-art \{[\s\S]*?width: calc\(64 \* var\(--s\)\)/);
 });
 
-test('技能选择标题贴在弹窗最顶部并用 Figma 粗黑体艺术字效果', () => {
+test('技能选择标题贴弹窗最顶部，粗黑体描边艺术字已换回', () => {
   const theme = read('css/figma-theme.css');
-  assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(2 \* var\(--s\)\); left: 50%;[\s\S]*?font-family: "FZZhengHeiS-EB-GB"[\s\S]*?font-weight: 700;[\s\S]*?-webkit-text-stroke/);
-  assert.match(theme, /\.skill-modal-title \{[\s\S]*?"FZZhengHeiS-EB-GB"[\s\S]*?font-weight: 700;[\s\S]*?-webkit-text-stroke/);
+  assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(2 \* var\(--s\)\); left: 50%;[\s\S]*?font-size: calc\(52 \* var\(--s\)\)/);
+  assert.doesNotMatch(theme, /-webkit-text-stroke/);
+  assert.doesNotMatch(theme, /"DengXian"/);
 });

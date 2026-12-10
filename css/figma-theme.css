@@ -1266,56 +1266,57 @@
   }
   .skill-pick-panel h2::before { width: calc(66 * var(--s)); height: calc(65 * var(--s)); }
   .skill-pick-panel h2::after { width: calc(30 * var(--s)); height: calc(34 * var(--s)); }
-  /* 标题移到弹窗最顶部（像 Figma「一级弹窗」的「选择玩法」），
-     并用稿里的方正正大黑 FZZhengHeiS-EB-GB 粗黑体艺术字效果；
-     本机未装该字体时回退等线/微软雅黑粗体 + 白描边。 */
+  /* 标题贴弹窗最顶部（像 Figma「一级弹窗」的「选择玩法」）；
+     字体换回原来的弹窗标题样式，不用粗黑体描边艺术字。 */
   .skill-pick-panel h2 {
     position: absolute;
     top: calc(2 * var(--s)); left: 50%;
     transform: translateX(-50%);
     margin: 0; z-index: 2;
-    font-family: "FZZhengHeiS-EB-GB", "DengXian", "Microsoft YaHei", "SimHei", sans-serif;
     font-size: calc(52 * var(--s));
-    font-weight: 700;
-    letter-spacing: calc(6 * var(--s));
-    color: #1d3b78;
-    -webkit-text-stroke: calc(1 * var(--s)) rgba(255,255,255,.92);
-    text-shadow: 0 calc(2 * var(--s)) 0 #fff, 0 calc(4 * var(--s)) calc(6 * var(--s)) rgba(30,60,130,.35);
-  }
-  .skill-modal-title {
-    font-family: "FZZhengHeiS-EB-GB", "DengXian", "Microsoft YaHei", "SimHei", sans-serif;
-    font-weight: 700;
-    -webkit-text-stroke: calc(1 * var(--s)) rgba(255,255,255,.85);
-    text-shadow: 0 calc(1 * var(--s)) 0 rgba(255,255,255,.9), 0 calc(3 * var(--s)) calc(5 * var(--s)) rgba(30,60,130,.3);
   }
   .skill-pick-sub { font-size: calc(20 * var(--s)); }
   .skill-pick-timer {
     width: calc(74 * var(--s)); height: calc(74 * var(--s));
     font-size: calc(34 * var(--s)); margin: calc(18 * var(--s)) auto;
   }
-  .skill-offer-row { gap: calc(20 * var(--s)); margin-top: calc(18 * var(--s)); }
+  /* 两张技能卡放大到红框区域：各 534×320，合计正好占满面板内容宽 */
+  .skill-offer-row { gap: calc(20 * var(--s)); margin-top: calc(14 * var(--s)); }
   .skill-offer-card {
-    width: calc(460 * var(--s)); min-height: calc(250 * var(--s));
-    padding: calc(24 * var(--s));
-    font-size: calc(20 * var(--s));
+    width: calc(534 * var(--s)); min-height: calc(320 * var(--s));
+    padding: calc(30 * var(--s));
+    font-size: calc(24 * var(--s));
   }
-  .skill-offer-card .gname { font-size: calc(32 * var(--s)); margin-bottom: calc(14 * var(--s)); }
+  .skill-offer-card .gname { font-size: calc(38 * var(--s)); margin-bottom: calc(18 * var(--s)); }
   .skill-offer-card .sk-line {
-    font-size: calc(20 * var(--s)); line-height: 1.6; margin-bottom: calc(10 * var(--s));
+    font-size: calc(24 * var(--s)); line-height: 1.6; margin-bottom: calc(14 * var(--s));
   }
   .skill-pick-status { font-size: calc(20 * var(--s)); margin-top: calc(22 * var(--s)); }
 
-  /* 技能查看 / 本局技能组弹窗：标题上移放大、正文放大、不显示右侧滚动条 */
+  /* 技能查看 / 本局技能组弹窗：顶部标题区固定，下面内容区独立滚动。
+     内容滚上来被裁在内容区内，不会进入顶部红框区域；滚动条不显示。 */
   .skill-modal-card {
     width: calc(980 * var(--s));
+    height: calc(640 * var(--s));
     max-height: calc(640 * var(--s));
-    padding: calc(58 * var(--s)) calc(46 * var(--s)) calc(34 * var(--s));
+    padding: 0;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .skill-modal-title {
+    flex: 0 0 auto;
+    align-self: center;
+    margin: calc(2 * var(--s)) 0 0;
+    font-size: calc(42 * var(--s));
+  }
+  .skill-modal-scroll {
+    flex: 1 1 auto; min-height: 0;
     overflow-y: auto;
     scrollbar-width: none;
     -ms-overflow-style: none;
+    padding: calc(10 * var(--s)) calc(46 * var(--s)) calc(30 * var(--s));
   }
-  .skill-modal-card::-webkit-scrollbar { display: none; }
-  .skill-modal-title { font-size: calc(42 * var(--s)); margin-bottom: calc(16 * var(--s)); }
+  .skill-modal-scroll::-webkit-scrollbar { display: none; }
   .skill-modal-title::before { width: calc(62 * var(--s)); height: calc(60 * var(--s)); }
   .skill-modal-title::after { width: calc(26 * var(--s)); height: calc(30 * var(--s)); }
   .skill-modal-body { font-size: calc(22 * var(--s)); line-height: 1.7; }
