@@ -56,7 +56,9 @@ export function renderCard(card, {
     if (isWild(card, levelRank)) el.classList.add('wild');
     el.innerHTML = `<div class="rank">${displayRank(card)}</div><div class="suit">${SUIT_SYMBOL[card.suit]}</div>`;
     if (isLevelCard(card, levelRank)) {
-      el.innerHTML += `<span class="level-mark">${isWild(card, levelRank) ? '配' : '级'}</span>`;
+      // Figma 1008:41655「级牌角标」: clean green corner plate + live 级 text.
+      // Wild level cards get the orange 逢人配 group badge instead of a 配 pill.
+      el.innerHTML += `<span class="level-mark">级</span>`;
     }
   }
   el.dataset.id = card.id;
@@ -87,16 +89,17 @@ export function renderLobby(rooms, { connected }) {
     card.className = 'room-card';
     card.innerHTML = `
       <div class="room-card-head">
-        <span>房间 · 技能 · 过${r.goal || 'A'}</span>
-        <span>${r.count}/4</span>
+        <span class="room-card-title">房间 技能 · 过${escapeHtml(r.goal || 'A')}</span>
+        <button class="room-card-detail" type="button" title="详情">详情</button>
+        <span class="room-card-count">${r.count}/4</span>
       </div>
       <div class="room-card-body">
-        <div class="room-avatar">${escapeHtml((r.hostName || '?')[0])}</div>
-        <div class="room-info">
+        <div class="room-avatar"><img src="assets/components/avatar-common.png" alt="" /></div>
+        <div class="room-card-info">
           <div class="host">${escapeHtml(r.hostName || '房主')}</div>
-          <div class="rid">房间号: ${r.id}</div>
+          <div class="rid">房间号: ${escapeHtml(r.id)}</div>
         </div>
-        <button class="btn btn-primary" data-join="${r.id}">加入</button>
+        <button class="btn btn-primary room-join" data-join="${escapeHtml(r.id)}">加入</button>
       </div>`;
     grid.appendChild(card);
   }
@@ -163,7 +166,9 @@ export function renderTable(state, ui) {
   const lv = levelView(state);
   $('#score-us').textContent = displayLevel(lv.us);
   $('#score-them').textContent = displayLevel(lv.them);
-  $('#goal-text').textContent = `目标 过${state.goal} · 打${lv.bank}`;
+  // 顶栏「目标」是实时 DOM：过A（state.goal），不再读烘焙了「过6」的整图。
+  const goalVal = $('#tb-goal-val');
+  if (goalVal) goalVal.textContent = `过${state.goal || 'A'}`;
 
   const felt = $('#felt');
   $all('.seat', felt).forEach((el) => {
@@ -183,6 +188,9 @@ export function renderTable(state, ui) {
   }
 
   $('#center-msg').textContent = state.message || '';
+  // 「1011:13941」 room info is live DOM text, not baked into the background art.
+  const roomNum = $('#room-info-num');
+  if (roomNum) roomNum.textContent = state.roomId || '------';
 
   const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
   const blocked = !!state.skills?.prompt;
@@ -196,25 +204,27 @@ export function renderTable(state, ui) {
 
   const timer = $('#turn-timer');
   if (timer) {
-    if (isMine && ui.turnSecondsLeft != null && !blocked) {
-      timer.classList.remove('hidden');
-      const num = $('#turn-timer-num');
-      if (num) num.textContent = String(ui.turnSecondsLeft);
-      timer.classList.toggle('urgent', ui.turnSecondsLeft <= 5);
-    } else if (!isMine || blocked) {
-      timer.classList.add('hidden');
-    }
+    // 只有自己的回合才显示倒计时；别人回合连数字都清空，避免残留他人的倒计时。
+    const showTimer = isMine && ui.turnSecondsLeft != null && !blocked;
+    timer.classList.toggle('hidden', !showTimer);
+    const num = $('#turn-timer-num');
+    if (num) num.textContent = showTimer ? String(ui.turnSecondsLeft) : '';
+    timer.classList.toggle('urgent', showTimer && ui.turnSecondsLeft <= 5);
   }
+  renderTurnTimers(state, ui.turnSecondsLeft);
 
   const tributeHint = $('#tribute-hint');
   if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
+    // 只有「需要进贡 / 需要还贡」的玩家才显示进贡按钮与选牌提示；
+    // 其他人只看到等待文案，不会误以为自己也在进还贡。
+    const mine = isMyTributeStep(state);
     tributeHint.classList.remove('hidden');
-    tributeHint.textContent = state.phase === PHASE.TRIBUTE
-      ? '进贡：只能选最大的牌'
-      : '还贡：只能还3–10点的牌';
+    tributeHint.textContent = !mine
+      ? (state.phase === PHASE.TRIBUTE ? '等待其他玩家进贡…' : '等待其他玩家还贡…')
+      : (state.phase === PHASE.TRIBUTE ? '进贡：只能选最大的牌' : '还贡：只能还3–10点的牌');
     $('#btn-play').textContent = state.phase === PHASE.TRIBUTE ? '进贡' : '还贡';
-    $('#btn-play').disabled = false;
-    $('#btn-play').classList.remove('hidden');
+    $('#btn-play').disabled = !mine;
+    $('#btn-play').classList.toggle('hidden', !mine);
     $('#btn-pass').classList.add('hidden');
     $('#btn-hint').classList.add('hidden');
     timer?.classList.add('hidden');
@@ -241,18 +251,43 @@ export function visiblePlayedCards(state, seat) {
   return state.played[seat] || [];
 }
 
+/** 四家回合倒计时：轮到谁就在参考稿标注的区域显示同款小鸡计时器。
+ *  自己的回合用操作条里的中央计时器，三家 HUD 计时器全部隐藏。 */
+export function renderTurnTimers(state, seconds) {
+  const active = state.phase === PHASE.PLAY && !state.skills?.prompt && seconds != null
+    ? state.currentSeat : -1;
+  const OFFSET = { bottom: 0, right: 1, top: 2, left: 3 };
+  for (const el of $all('.hud-timer')) {
+    const seat = (state.localSeat + OFFSET[el.dataset.timerPos]) % 4;
+    const show = seat === active && seat !== state.localSeat;
+    el.classList.toggle('hidden', !show);
+    el.classList.toggle('urgent', show && seconds <= 5);
+    const num = el.querySelector('.hud-timer-num');
+    if (num) num.textContent = show ? String(seconds) : '';
+  }
+}
+
 function renderSeat(el, state, seat, pos, ui) {
   const p = state.seats[seat];
   const myTeam = teamOf(state.localSeat);
   const isOpp = teamOf(seat) !== myTeam;
   const badge = el.querySelector('.player-badge');
   badge.className = 'player-badge' + (isOpp ? ' opponent' : '') + (p?.disconnected ? ' offline' : '');
-  badge.querySelector('.av').textContent = p?.isAI ? 'AI' : (p?.name?.[0] || '?');
-  badge.querySelector('.name').textContent = p?.name || '空';
-  badge.querySelector('.tag').textContent = seat === state.localSeat ? '自己' : isOpp ? '对手' : '队友';
-  badge.querySelector('.count').textContent = `${state.hands[seat]?.length ?? 0}张`;
-  const ptsEl = badge.querySelector('.pts');
-  if (ptsEl) ptsEl.textContent = String(state.skills?.points?.[seat] ?? 0);
+  badge.dataset.seat = String(seat); // 回合倒计时按绝对座位号定位
+  // All HUD text is live DOM: no baked-in name / score / 剩7张 / 房 / 首 in the art.
+  const name = seatName(state, seat);
+  badge.querySelector('.hud-name').textContent = name;
+  badge.querySelector('.hud-name').title = name;
+  badge.querySelector('.hud-tag').textContent = seat === state.localSeat ? '自己' : isOpp ? '对手' : '队友';
+  badge.querySelector('.hud-points').textContent = String(state.scoresBySeat?.[seat] ?? 0);
+  // 房 only for the host, 首 only for the player who leads this hand.
+  badge.querySelector('.hud-host').classList.toggle('hidden', !p?.isHost);
+  badge.querySelector('.hud-first').classList.toggle('hidden', seat !== (state.firstLead ?? 0));
+  // 剩X张 only when this player holds <= 10 cards; X is the live hand count.
+  const count = state.hands[seat]?.length ?? 0;
+  const remain = badge.querySelector('.hud-remain');
+  remain.classList.toggle('hidden', count > 10 || count === 0);
+  badge.querySelector('.hud-remain-num').textContent = String(count);
 
   const played = el.querySelector('.played-area');
   played.innerHTML = '';
@@ -287,22 +322,26 @@ function renderMySkills(state, ui) {
   renderSkillIcons(host, state, state.localSeat, ui, { compact: false });
 }
 
+/** 生成的圆形透明技能徽章：文件名与 catalog 的 sk.id 一一对应（G01a → sk-g01a.png）。 */
+export function skillArtUrl(id) {
+  return `assets/components/skills/sk-${String(id || '').toLowerCase()}.png`;
+}
+
 export function renderSkillIcons(host, state, seat, ui, { compact }) {
   host.innerHTML = '';
   const inst = state.skills?.instances?.[seat];
   if (!inst?.skills?.length) return;
-  for (const sk of inst.skills) {
+  inst.skills.forEach((sk, index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'skill-icon';
     const dead = sk.usesLeft != null && sk.usesLeft <= 0;
     if (dead) btn.classList.add('disabled');
-    btn.style.setProperty('--hue', sk.hue || '40');
-    if (sk.hue) {
-      btn.style.background = `radial-gradient(circle at 35% 30%, hsl(${sk.hue} 35% 42%), hsl(${sk.hue} 40% 18%) 70%)`;
-    }
     const usesText = sk.usesLeft == null ? '∞' : String(sk.usesLeft);
-    btn.innerHTML = `${escapeHtml(sk.icon || sk.name[0] || '?')}<span class="badge">${usesText}</span>${compact ? '' : `<span class="lab">${escapeHtml(sk.name)}</span>`}`;
+    // 参考布局：每个技能是圆形图标 + 下方「技能N」标签；compact 也显示标签，
+    // 一个技能时容器仍居中，不会贴边。图标是透明圆形 PNG，次数仍是实时文字。
+    const lab = compact ? `技能${index + 1}` : sk.name;
+    btn.innerHTML = `<img class="skill-art" src="${escapeHtml(skillArtUrl(sk.id))}" alt="" draggable="false"><span class="badge">${usesText}</span><span class="lab">${escapeHtml(lab)}</span>`;
     btn.dataset.skillId = sk.id;
     btn.dataset.seat = String(seat);
     btn.dataset.inspectOnly = seat !== state.localSeat ? '1' : '0';
@@ -316,7 +355,7 @@ export function renderSkillIcons(host, state, seat, ui, { compact }) {
       if (elig.ok) btn.classList.add('ready');
     }
     host.appendChild(btn);
-  }
+  });
 }
 
 /** Skill broadcast stays visible this long for every seat. */
@@ -381,7 +420,11 @@ export function showAllSkillGroups(state) {
     title.textContent = seatName(state, seat) + '（' + relation + '） · ' + (inst?.groupName || '尚未选择');
     section.appendChild(title);
     for (const sk of inst?.skills || []) {
-      const text = document.createElement('p');text.textContent = sk.text;section.appendChild(text);
+      const text = document.createElement('p');text.textContent = sk.text;
+      const art = document.createElement('img');
+      art.className = 'skill-overview-art';art.src = skillArtUrl(sk.id);art.alt = '';
+      text.appendChild(art); // 图标为空文本节点，p.textContent 仍是技能原文
+      section.appendChild(text);
       const meta = document.createElement('div');meta.className = 'skill-overview-meta';meta.textContent = skillMeta(state, seat, sk);section.appendChild(meta);
     }
     body.appendChild(section);
@@ -466,8 +509,18 @@ function renderSkillConfirm(state, ui) {
   }
 }
 
+/** 当前玩家是否是本阶段仍需进贡/还贡的人；其他人一律不可选牌。 */
+export function isMyTributeStep(state) {
+  const steps = state.phase === PHASE.TRIBUTE ? state.tributeState?.steps
+    : state.phase === PHASE.RETURN_TRIBUTE ? state.tributeState?.returnSteps : null;
+  return !!steps?.some((t) => t.from === state.localSeat && !t.card);
+}
+
 function cardSelectable(card, state) {
   const hand = state.hands[state.localSeat] || [];
+  if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {
+    if (!isMyTributeStep(state)) return false;
+  }
   if (state.phase === PHASE.TRIBUTE) {
     return isLegalTributeCard(card, hand, state.bankLevel);
   }
@@ -497,10 +550,14 @@ export function renderHand(container, state, ui) {
     }
   }
 
+  // Leftmost group is at the bottom of the stack, every group to its right one
+  // layer higher: the overlapping right card must cover the left card's edge.
+  let layer = 0;
   for (const group of groups) {
     const g = {...group, cards: group.cards.filter(c => !ui.pendingGainIds?.has(c.id) || ui.selected?.has(c.id))};
     if (!g.cards.length) continue;
     const wrap = document.createElement('div');
+    wrap.style.zIndex = String(++layer);
     // Only the unlabeled singles stream is horizontal; pairs/combos stack vertically
     const isStream = g.kind === 'singles' || (g.kind === 'single' && !g.label) || (g.cards.length === 1 && !g.label);
     wrap.className = 'hand-group' + (isStream ? ' row' : ' stack-col');
@@ -510,6 +567,7 @@ export function renderHand(container, state, ui) {
     }
     const stack = document.createElement('div');
     stack.className = 'stack';
+    let cardLayer = 0;
     for (const c of g.cards) {
       const ok = cardSelectable(c, state);
       const element = renderCard(c, {
@@ -519,14 +577,25 @@ export function renderHand(container, state, ui) {
         levelRank,
       });
       if ((ui.recentGainIds?.get(c.id) || 0) > Date.now()) element.classList.add('just-gained');
+      // Same left-low / right-high (and top-low / bottom-high) layering inside a group.
+      element.style.zIndex = String(++cardLayer);
       stack.appendChild(element);
     }
     wrap.appendChild(stack);
-    if (g.label) {
-      const lab = document.createElement('div');
-      lab.className = 'group-label';
-      lab.textContent = g.label;
-      wrap.appendChild(lab);
+    if (g.label && !['王', '级牌'].includes(g.label)) {
+      // 「牌型标识」(315:3360) / 「逢人配」(315:3359) is a vertical badge
+      // overlaid on the group's LAST card, not a label below the stack. No
+      // extra row under the cards, so the wall no longer has to be raised.
+      // 单独的「王」组、以及级牌组按设计稿不需要任何牌型标识
+      //（含逢人配的级牌组仍显示橙色「逢人配」标识）。
+      const last = stack.lastElementChild;
+      const mark = document.createElement('div');
+      // 级牌组里含逢人配时（arrange.js 会给出「逢人配」或「级/配」标签），
+      // 用 315:3359 的橙色竖牌 + 实时文字「逢人配」。
+      const wild = g.label === '逢人配' || g.label === '级/配';
+      mark.className = 'combo-mark' + (wild ? ' wild' : '');
+      mark.textContent = wild ? '逢人配' : g.label;
+      last.appendChild(mark);
     }
     container.appendChild(wrap);
   }
@@ -666,6 +735,18 @@ export function bindHandSelection(ui, onChange) {
     card.classList.toggle('selected');
     onChange?.();
   };
+
+  // 点桌面空白处取消全部已选的牌（不干扰按钮、弹窗、头像、手牌等交互区域）。
+  const clearAll = () => {
+    if (!ui.selected?.size) return;
+    ui.selected.clear();
+    for (const el of area.querySelectorAll('.card.selected')) el.classList.remove('selected');
+    onChange?.();
+  };
+  $('#screen-table')?.addEventListener('click', (e) => {
+    if (e.target.closest('.card, button, input, select, label, .skill-modal, .skill-confirm-overlay, .settle-overlay, .tool-bar, .action-bar, .table-topbar, .player-badge, .prompt-stack, .center-prompt')) return;
+    clearAll();
+  });
 }
 
 export function escapeHtml(s) {

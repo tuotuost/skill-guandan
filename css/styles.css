@@ -20,6 +20,9 @@
   --unsorted-overlap-x: -8px;
   --font-display: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
   --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  /* Figma「界面/弹窗」35:11644 的标题/正文字体；字体文件未随稿提供，本机装有则生效，否则回退系统黑体 */
+  --font-popup-title: "FZZhengHeiS-EB-GB", "MF FangHei", "FZLanTingHeiS-EB-GB", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-popup-text: "FZLanTingHeiS-DB1-GBK", "FZLanTingHei-DB-GBK", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -169,9 +172,9 @@ html, body {
   color: #5a3a10;
   border: 2px solid #e8c56b;
 }
-.room-info { flex: 1; min-width: 0; }
-.room-info .host { color: #e07a00; font-weight: 600; }
-.room-info .rid { font-size: 0.85rem; color: #445; margin-top: 4px; }
+.room-card-info { flex: 1; min-width: 0; }
+.room-card-info .host { color: #e07a00; font-weight: 600; }
+.room-card-info .rid { font-size: 0.85rem; color: #445; margin-top: 4px; }
 
 .btn {
   border: none;
@@ -1057,7 +1060,8 @@ html, body {
 .skill-overview-group { text-align: left; padding: 12px 0; border-bottom: 1px solid rgba(232,197,107,.25); }
 .skill-overview-group:last-child { border-bottom: none; }
 .skill-overview-group h3 { color: var(--gold); font-size: 1rem; margin: 0 0 8px; }
-.skill-overview-group p { margin: 8px 0 4px; }
+.skill-overview-group p { margin: 8px 0 4px; clear: both; }
+.skill-overview-art { float: left; width: 44px; height: 44px; margin: 2px 10px 2px 0; border-radius: 50%; }
 .skill-overview-meta { color: #9fd89f; font-size: .78rem; }
 .skill-icon.turn-used { filter: grayscale(.6); opacity: .72; }
 .skill-icon:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }

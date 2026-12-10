@@ -3,6 +3,9 @@
  * - default (unsorted): one horizontal fan, high→low
  * - auto (一键理): bombs/级 left → singles mid → specials right
  * - smart / manual (自主理): group a valid selected combo only
+ *
+ * `source` marks who created a group: 'manual' comes from 自主理 and must be
+ * protected when 一键理 re-runs; 'auto' comes from 一键理 / the deal wall.
  */
 
 import { isWild, isLevelCard, RANK_VALUE, RANKS, sortHand } from './cards.js';
@@ -478,9 +481,29 @@ export function arrangeSelectedCards(groups, selectedCards, levelRank) {
   const newGroup = {
     label: comboLabel(combo),
     kind: kindFromCombo(combo),
+    source: 'manual', // 自主理 group: 一键理 must not touch these cards
     cards: selectedCards.slice(),
   };
   return { groups: normalizeGroups([...kept, newGroup], levelRank), combo };
+}
+
+/**
+ * 一键理 while keeping 自主理 groups intact: only the cards that were not
+ * grouped by 自主理 are fed to autoArrange. Called on the button and whenever
+ * the hand changes while `arrangeMode === 'auto'`.
+ */
+export function autoArrangeKeepingManual(groups, hand, levelRank) {
+  const byId = new Map((hand || []).map((c) => [c.id, c]));
+  const kept = [];
+  for (const g of groups || []) {
+    if (g.source !== 'manual' || !g.cards?.length) continue;
+    const cards = g.cards.map((c) => byId.get(c.id)).filter(Boolean);
+    if (cards.length > 1) kept.push({ ...g, cards });
+  }
+  const used = new Set(kept.flatMap((g) => g.cards.map((c) => c.id)));
+  const rest = (hand || []).filter((c) => !used.has(c.id));
+  const auto = autoArrange(rest, levelRank).map((g) => ({ ...g, source: 'auto' }));
+  return normalizeGroups([...kept, ...auto], levelRank);
 }
 
 /**

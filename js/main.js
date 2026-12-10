@@ -9,17 +9,19 @@ import {
   allSkillsPicked, applySkillAction as resolveSkillAction,
 } from './game.js';
 import {
-  autoArrange, defaultArrange, arrangeByMode,
-  arrangeSelectedCards, restoreSelectedGroups,
+  autoArrange, defaultArrange, isArrangedGroup,
+  autoArrangeKeepingManual, arrangeSelectedCards, restoreSelectedGroups,
 } from './arrange.js';
 import { aiChoosePlay } from './ai.js';
 import {syncHandView, reconcileHandGroups} from './hand-view.js';
 import {nextLegalHint, createHintCycle} from './hints.js';
 const hintCycle = createHintCycle();
 import {createCardEffectsRenderer, captureCardPositions} from './card-effects.js';
+import {createPlayFx} from './play-fx.js';
 import {
   showScreen, renderLobby, renderRoomWait, renderTable, renderSkillPick, toast,
   bindHandSelection, getSelectedCards, $, showSkillDesc, hideSkillDesc, showAllSkillGroups, renderCard,
+  isMyTributeStep, renderTurnTimers,
 } from './ui.js';
 import { NetClient, defaultWsUrl } from './network.js';
 import {
@@ -45,6 +47,7 @@ const ui = {
   pendingGainIds: new Set(),
   groups: null,
   arrangeMode: 'auto', // none | auto | manual
+  oneClickDone: false, // 一键理 toggle: a second click restores all singles
   manualSpecs: [],
   turnSecondsLeft: null,
   skillPickSecondsLeft: null,
@@ -58,6 +61,7 @@ const ui = {
 const cardEffects = createCardEffectsRenderer({renderCard,onUpdate: () => {
   if ([PHASE.PLAY, PHASE.TRIBUTE, PHASE.RETURN_TRIBUTE, PHASE.SETTLE].includes(state.phase)) renderTable(state, ui);
 }});
+const playFx = createPlayFx();
 
 let skillPickTimerId = null;
 let skillPromptTimerId = null;
@@ -74,7 +78,27 @@ function clearHintMemory() {
 
 function afterArrangeRender() {
   renderTable(state, ui);
+  syncArrangeButton();
   updateTimerDom(ui.turnSecondsLeft);
+}
+
+/**
+ * 一键理 / 自主理 share one slot in the tool bar.
+ * >= 2 selected cards → 自主理 replaces 一键理; 0 or 1 → 一键理 is always shown.
+ */
+function syncArrangeButton() {
+  const auto = $('#btn-arrange');
+  const manual = $('#btn-manual-arrange');
+  if (!auto || !manual) return;
+  const many = (ui.selected?.size || 0) >= 2;
+  auto.classList.toggle('hidden', many);
+  manual.classList.toggle('hidden', !many);
+  auto.dataset.action = many ? 'manual' : 'auto';
+  manual.dataset.action = many ? 'manual' : 'auto';
+}
+
+function currentGroups() {
+  return ui.groups || defaultArrange(state.hands?.[state.localSeat] || [], state.bankLevel);
 }
 
 function playerName() {
@@ -126,9 +150,10 @@ function refresh() {
     clearSkillPickTimer();
     if (!ui.groups) syncGroupsFromHand();
     renderTable(state, ui);
+    syncArrangeButton();
     scheduleSkillPromptTimer();
     scheduleAI();
-    scheduleHumanTurnTimer();
+    scheduleTurnTimer();
     return;
   }
   if (state.roomId) {
@@ -224,10 +249,15 @@ function scheduleSkillPromptTimer() {
 function setState(next) {
   const previous = state;
   const positions = captureCardPositions();
-  cardEffects.ingest(previous, next, ui, positions);
+  const freshEffects = cardEffects.ingest(previous, next, ui, positions);
+  const newHand = previous.roomId !== next.roomId || previous.localSeat !== next.localSeat ||
+    previous.skills?.pickDeadline !== next.skills?.pickDeadline;
+  if (newHand) playFx.reset();
   state = next;
   if (syncHandView(previous, state, ui)) clearHintMemory();
   refresh();
+  // Only a display overlay: the played cards themselves are never removed.
+  playFx.ingest(freshEffects, state.bankLevel);
   void cardEffects.play(ui);
 }
 
@@ -243,10 +273,10 @@ function clearTurnTimer() {
   if (el) el.classList.add('hidden');
 }
 
-function scheduleHumanTurnTimer() {
-  const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat;
-  const seat = state.seats[state.localSeat];
-  if (!isMine || seat?.isAI || state.skills?.prompt || !state.turnDeadline) {
+/** 每个回合都起同一个轻量计时器：四家 HUD 里当前回合那家实时显示剩余秒数。 */
+function scheduleTurnTimer() {
+  const playable = state.phase === PHASE.PLAY && !state.skills?.prompt;
+  if (!playable || !state.turnDeadline) {
     clearTurnTimer();
     updateTimerDom(null);
     return;
@@ -262,8 +292,8 @@ function scheduleHumanTurnTimer() {
     updateTimerDom(left);
     if (left <= 0) {
       clearTurnTimer();
-      // Online timeouts are authoritative: only the server plays, not duplicate client actions.
-      if (mode !== 'online') autoPlayOnTimeout();
+      // 本地模式只有自己的回合需要超时自动出牌；联机超时由服务端权威处理。
+      if (mode !== 'online' && state.phase === PHASE.PLAY && state.currentSeat === state.localSeat) autoPlayOnTimeout();
     }
   };
   tick();
@@ -273,14 +303,19 @@ function scheduleHumanTurnTimer() {
 function updateTimerDom(seconds) {
   const wrap = $('#turn-timer');
   const num = $('#turn-timer-num');
-  if (!wrap || !num) return;
-  if (seconds == null) {
-    wrap.classList.add('hidden');
-    return;
+  // 中央小鸡计时器只属于自己的回合；四家 HUD 倒计时按当前回合座位实时走。
+  const isMine = state.phase === PHASE.PLAY && state.currentSeat === state.localSeat && !state.skills?.prompt;
+  if (wrap && num) {
+    if (seconds == null || !isMine) {
+      wrap.classList.add('hidden');
+      num.textContent = '';
+    } else {
+      wrap.classList.remove('hidden');
+      num.textContent = String(seconds);
+      wrap.classList.toggle('urgent', seconds <= 5);
+    }
   }
-  wrap.classList.remove('hidden');
-  num.textContent = String(seconds);
-  wrap.classList.toggle('urgent', seconds <= 5);
+  renderTurnTimers(state, seconds);
 }
 
 function autoPlayOnTimeout() {
@@ -386,8 +421,10 @@ let dissolveArmed = null;
 function resetDissolveArm() {
   if (!dissolveArmed) return;
   clearTimeout(dissolveArmed.timer);
-  dissolveArmed.btn.textContent = dissolveArmed.label;
-  dissolveArmed.btn.classList.remove('armed');
+  const btn = dissolveArmed.btn;
+  btn.setAttribute('aria-label', dissolveArmed.label || '解散房间');
+  btn.title = '解散房间';
+  btn.classList.remove('armed');
   dissolveArmed = null;
 }
 
@@ -400,8 +437,11 @@ function requestDissolve(btn) {
     return;
   }
   resetDissolveArm();
-  const label = btn.textContent;
-  btn.textContent = '再点一次确认';
+  // The dissolve control is now an icon hotspot (no text label): keep the
+  // two-tap confirmation on aria-label/title instead of clobbering textContent.
+  const label = btn.getAttribute('aria-label');
+  btn.setAttribute('aria-label', '再点一次确认');
+  btn.title = '再点一次确认';
   btn.classList.add('armed');
   toast('再点一次确认：所有玩家会被退回大厅');
   dissolveArmed = { btn, label, timer: setTimeout(resetDissolveArm, 4000) };
@@ -604,64 +644,77 @@ function wire() {
   $('#btn-pass').onclick = () => onPass();
   $('#btn-hint').onclick = () => applyHint();
 
-  // 一键理: the hand wall is the default view, so this always re-sorts it.
-  $('#btn-arrange').onclick = () => {
+  /**
+   * 一键理 / 自主理 / 恢复, as specified by the reference game:
+   *  - 一键理 groups only cards that were NOT grouped by 自主理;
+   *  - clicking 一键理 on an already 一键理'd hand restores all cards to singles;
+   *  - 自主理 needs >=2 selected cards, invalid combos get a toast, valid ones
+   *    become one labeled group marked source:'manual';
+   *  - 恢复 with a selection ungroups just that arranged group, with no
+   *    selection it restores the whole hand to singles.
+   */
+  function oneClickArrange() {
     const hand = state.hands[state.localSeat] || [];
-    ui.arrangeMode = 'auto';
-    ui.manualSpecs = [];
     ui.selected = new Set();
     clearHintMemory();
-    ui.groups = autoArrange(hand, state.bankLevel);
+    if (ui.oneClickDone) {
+      // Toggle: 一键理 → 再次点击 → 全部恢复成单牌.
+      ui.groups = defaultArrange(hand, state.bankLevel);
+      ui.arrangeMode = 'none';
+      ui.oneClickDone = false;
+      afterArrangeRender();
+      toast('已恢复全部单牌');
+      return;
+    }
+    ui.groups = autoArrangeKeepingManual(ui.groups, hand, state.bankLevel);
+    ui.arrangeMode = 'auto';
+    ui.oneClickDone = true;
     afterArrangeRender();
     toast('一键理牌完成');
-  };
+  }
 
-  // 自主理: only group a valid selected combo; if 一键理 active, restore all first
-  $('#btn-manual-arrange').onclick = () => {
-    const hand = state.hands[state.localSeat] || [];
+  function manualArrange() {
     const selected = getSelectedCards(state, ui);
-    if (!selected.length) {
-      toast('请先选择要理的牌');
-      return;
-    }
-    if (ui.arrangeMode === 'auto') {
-      ui.arrangeMode = 'none';
-      ui.groups = defaultArrange(hand, state.bankLevel);
-      ui.manualSpecs = [];
-    }
-    const base = ui.groups || defaultArrange(hand, state.bankLevel);
-    const result = arrangeSelectedCards(base, selected, state.bankLevel);
-    if (result.error) {
-      toast(result.error);
-      return;
-    }
+    if (selected.length < 2) return toast('请先选择两张以上的牌');
+    const result = arrangeSelectedCards(currentGroups(), selected, state.bankLevel);
+    if (result.error) return toast(result.error);
     const selectedIds = new Set(selected.map((c) => c.id));
     const label = result.groups.find((g) => g.cards.some((c) => selectedIds.has(c.id)) && g.label)?.label;
     ui.arrangeMode = 'manual';
+    ui.oneClickDone = false;
     ui.groups = result.groups;
     ui.selected = new Set();
     clearHintMemory();
     afterArrangeRender();
     toast(label ? `已理成${label}` : '自主理牌完成');
-  };
+  }
 
-  // 恢复: ungroup only currently selected arranged group(s)
-  $('#btn-reset-sel').onclick = () => {
+  function restoreArrange() {
     const hand = state.hands[state.localSeat] || [];
-    const base = ui.groups || defaultArrange(hand, state.bankLevel);
-    const result = restoreSelectedGroups(base, ui.selected, state.bankLevel);
-    if (result.error) {
-      toast(result.error);
+    if (!ui.selected.size) {
+      ui.groups = defaultArrange(hand, state.bankLevel);
+      ui.arrangeMode = 'none';
+      ui.oneClickDone = false;
+      ui.selected = new Set();
+      clearHintMemory();
+      afterArrangeRender();
+      toast('已恢复全部单牌');
       return;
     }
+    const result = restoreSelectedGroups(currentGroups(), ui.selected, state.bankLevel);
+    if (result.error) return toast(result.error);
     ui.groups = result.groups;
-    const stillArranged = result.groups.some((g) => g.label || (g.kind !== 'singles' && g.kind !== 'single'));
-    ui.arrangeMode = stillArranged ? 'manual' : 'none';
+    ui.arrangeMode = result.groups.some(isArrangedGroup) ? 'manual' : 'none';
+    ui.oneClickDone = false;
     ui.selected = new Set();
     clearHintMemory();
     afterArrangeRender();
     toast('已恢复选中牌组');
-  };
+  }
+
+  $('#btn-arrange').onclick = oneClickArrange;
+  $('#btn-manual-arrange').onclick = manualArrange;
+  $('#btn-reset-sel').onclick = restoreArrange;
 
   $('#btn-rematch').onclick = () => {
     if (mode === 'online') {
@@ -677,10 +730,25 @@ function wire() {
   $('#btn-dissolve').onclick = () => requestDissolve($('#btn-dissolve'));
   $('#btn-dissolve-room').onclick = () => requestDissolve($('#btn-dissolve-room'));
 
+  // Topbar clock: real Beijing time (Asia/Shanghai), HH:MM, never the baked 16:30.
+  const clockEl = $('#tb-time');
+  if (clockEl) {
+    const tick = () => {
+      const parts = new Intl.DateTimeFormat('zh-CN', {
+        timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false,
+      }).format(new Date());
+      clockEl.textContent = parts.replace(/\s/g, '').slice(-5);
+    };
+    tick();
+    setInterval(tick, 15000);
+  }
+
   bindHandSelection(ui, () => {
-    // selection changed via click/drag — keep timer visible
+    // selection changed via click/drag — keep timer visible and swap the 理牌 button
     updateTimerDom(ui.turnSecondsLeft);
+    syncArrangeButton();
   });
+  syncArrangeButton();
 
   const nameInput = $('#player-name');
   if (nameInput) {
@@ -692,6 +760,9 @@ function wire() {
 }
 
 function onPlay() {
+  if ((state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) && !isMyTributeStep(state)) {
+    return toast('等待其他玩家进还贡');
+  }
   const cards = getSelectedCards(state, ui);
   if (!cards.length) return toast('请选择牌');
 
@@ -904,8 +975,10 @@ window.__GUANDAN__ = {
   getUi: () => ui,
   arrange() {
     ui.arrangeMode = 'auto';
-    ui.groups = autoArrange(state.hands[state.localSeat], state.bankLevel);
+    ui.oneClickDone = true;
+    ui.groups = autoArrangeKeepingManual(ui.groups, state.hands[state.localSeat], state.bankLevel);
     renderTable(state, ui);
+    syncArrangeButton();
   },
   arrangeSelected(cardIds) {
     const hand = state.hands[state.localSeat] || [];
@@ -914,15 +987,19 @@ window.__GUANDAN__ = {
     const result = arrangeSelectedCards(base, selected, state.bankLevel);
     if (result.error) return result;
     ui.arrangeMode = 'manual';
+    ui.oneClickDone = false;
     ui.groups = result.groups;
     ui.selected = new Set();
     renderTable(state, ui);
+    syncArrangeButton();
     return result;
   },
   resetArrange() {
     ui.arrangeMode = 'none';
+    ui.oneClickDone = false;
     ui.groups = defaultArrange(state.hands[state.localSeat], state.bankLevel);
     renderTable(state, ui);
+    syncArrangeButton();
   },
   async playToSettle(maxSteps = 400) {
     clearTimeout(aiTimer);

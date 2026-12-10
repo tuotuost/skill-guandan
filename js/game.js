@@ -45,6 +45,9 @@ export function createInitialState(opts = {}) {
     currentSeat: 0,
     turnSerial: 0,
     leadSeat: 0,
+    firstLead: 0, // 本局首出座位（整局不变，供「首」标识使用）
+    scoresBySeat: [0, 0, 0, 0], // 每人的累计分数，默认 0
+    pendingScores: null, // 上一局结算出的分数，下一局开始前累加
     lastCombo: null,
     lastComboSeat: null,
     passCount: 0,
@@ -106,6 +109,12 @@ export function finishSkillPickAndDeal(state, { withTribute = state.skills?.with
 
 export function startHand(state, { withTribute = false } = {}) {
   let s = cloneState(state);
+  // 上一局按掼蛋名次挣到的分数，在下一局发牌前加到每个人的累计分数上。
+  if (s.pendingScores) {
+    s.scoresBySeat = (s.scoresBySeat || [0, 0, 0, 0]).map((v, i) => (v || 0) + (s.pendingScores[i] || 0));
+    s.pendingScores = null;
+  }
+  s.firstLead = s.tributeState?.firstLead ?? 0;
   const deck = shuffle(createDeck());
   s.hands = deal(deck).map((h) => sortHand(h, s.bankLevel));
   // Default: unsorted layout — player chooses 一键理 / 自主理
@@ -211,9 +220,10 @@ export function playCards(state, seat, cards) {
     }
   }
 
-  // If a skill prompt is pending, hold turn advance until resolved (except actor finished)
+  // If a skill prompt is pending, hold turn advance until resolved —
+  // except when the actor just finished: never park the turn on a finished player.
   if (s.skills?.prompt) {
-    s.skills.pendingTurn = seat;
+    if (!s.finished[seat]) s.skills.pendingTurn = seat;
     return { state: s, error: null };
   }
 
@@ -241,14 +251,23 @@ export function pass(state, seat) {
   const active = [0, 1, 2, 3].filter((i) => !s.finished[i]);
   const others = active.filter((i) => i !== s.lastComboSeat);
   if (s.passCount >= others.length) {
+    const lastPlayer = s.lastComboSeat ?? s.leadSeat;
     s.lastCombo = null;
     s.lastComboSeat = null;
     s.passCount = 0;
     // The round's cards stay visible; beginPlayTurn clears only the new leader's own area.
-    // Next to play is lastCombo winner — but find next active from lead
-    const leader = s.finished[s.leadSeat] ? nextActive(s, s.leadSeat) : s.leadSeat;
+    // 接风：最后一手牌的人已出完，其余三家都要不起 → 牌权交给他的对家（队友）；
+    // 队友也出完时退化为下一个未出完的玩家。
+    let leader = lastPlayer;
+    if (s.finished[lastPlayer]) {
+      const partner = (lastPlayer + 2) % 4;
+      leader = !s.finished[partner] ? partner : nextActive(s, lastPlayer);
+      s.message = `${seatName(s, leader)} 接风出牌`;
+    } else {
+      s.message = `${seatName(s, leader)} 继续出牌`;
+    }
+    s.leadSeat = leader;
     beginPlayTurn(s, leader);
-    s.message = `${seatName(s, s.currentSeat)} 继续出牌`;
     return { state: s, error: null };
   }
 
@@ -278,11 +297,20 @@ function finishTitle(n) {
   return ['', '头游', '二游', '三游', '末游'][n] || '';
 }
 
+/** 掼蛋名次分：头游3 / 二游2 / 三游1 / 末游0，下一把开始前累加到 scoresBySeat。 */
+export const RANK_SCORE = [3, 2, 1, 0];
+export function rankScores(finishOrder) {
+  const points = [0, 0, 0, 0];
+  (finishOrder || []).forEach((seat, i) => { if (seat != null) points[seat] = RANK_SCORE[i] ?? 0; });
+  return points;
+}
+
 function finishHand(s) {
   s.phase = PHASE.SETTLE;
   s = clearSkillPointsOnSettle(s);
   const settlement = settleHand(s.finishOrder, teamOf);
   s.settlement = settlement;
+  s.pendingScores = rankScores(settlement.finishOrder);
 
   const winTeam = settlement.winnerTeam;
   if (winTeam === 0) {
@@ -444,7 +472,7 @@ export function rematchSameRoom(state) {
   let s = cloneState(state);
   if (s.settlement?.matchOver) {
     s.level = {us: '2', them: '2'}; s.bankLevel = '2'; s.playingTeam = 0;
-    s.scores = {us: 0, them: 0}; s.tributeState = null;
+    s.scores = {us: 0, them: 0}; s.scoresBySeat = [0, 0, 0, 0]; s.pendingScores = null; s.tributeState = null;
     return startMatch(s);
   }
   return startMatch(s, {withTribute: !!s.tributeState?.pending?.length});
@@ -457,8 +485,8 @@ export function applySkillAction(state, seat, action) {
   let s = result.state;
   if (result.forcePass) {
     const p = pass(s, seat);
-    if (p.error) return {state, error: p.error};
-    s = p.state;
+    // pass 失败时保留技能已生效的状态，交给 resume 推进回合，避免整体回滚掉弃牌结果。
+    if (!p.error) s = p.state;
   }
   return {state: resumeAfterSkillPrompt(s), error: null};
 }
@@ -467,26 +495,39 @@ export function resumeAfterSkillPrompt(state) {
   let s = cloneState(state);
   if (s.phase !== PHASE.PLAY) return s;
   s.arranged = s.hands.map(hand => defaultArrange(hand, s.bankLevel));
-  // Discard/gift/cede skills may empty a hand even when it is not that player's turn.
+  // 使用技能弃牌 / 赠牌把最后几张牌弃光，一样算该玩家出完（拿到名次），
+  // 即使这件事发生在别人的回合。不能依赖 seats[seat] 是否有对象，也不能重复记名次。
+  let newlyFinished = 0;
   for (let seat = 0; seat < 4; seat++) {
-    if (s.seats[seat] && !s.finished[seat] && s.hands[seat].length === 0) {
+    if (!s.finished[seat] && (s.hands[seat] || []).length === 0 && !s.finishOrder.includes(seat)) {
       s.finished[seat] = true;
       s.finishOrder.push(seat);
+      newlyFinished += 1;
     }
   }
+  const finishMsg = newlyFinished && s.finishOrder.length < 3
+    ? `${seatName(s, s.finishOrder[s.finishOrder.length - 1])} ${finishTitle(s.finishOrder.length)}（技能弃牌）`
+    : null;
+  const advanceKeepingFinishMsg = () => {
+    s = advanceTurn(s);
+    if (finishMsg) s.message = finishMsg;
+    return s;
+  };
   if (s.finishOrder.length >= 3) {
     const remaining = [0,1,2,3].find(seat => !s.finished[seat]);
     if (remaining != null) s.finishOrder.push(remaining);
     return finishHand(s);
   }
+  if (finishMsg) s.message = finishMsg;
   if (s.skills?.prompt) return s;
   const pending = s.skills?.pendingTurn;
   if (pending != null) {
     s.skills.pendingTurn = null;
+    // 已出完的人不接回回合，直接从他往下找下一个未出完的玩家。
     s.currentSeat = pending;
-    return advanceTurn(s);
+    return advanceKeepingFinishMsg();
   }
-  if (s.finished[s.currentSeat]) return advanceTurn(s);
+  if (s.finished[s.currentSeat]) return advanceKeepingFinishMsg();
   return s;
 }
 
@@ -505,6 +546,7 @@ export function publicState(state, viewerSeat) {
   s.localSeat = viewerSeat;
   s.hands = s.hands.map((h, i) => (i === viewerSeat ? h : h.map(() => ({ id: 'hidden', hidden: true }))));
   s.arranged = s.arranged.map((g, i) => (i === viewerSeat ? g : null));
+  // turnDeadline 必须广播给所有客户端：四家 HUD 要在当前回合玩家思考时实时显示倒计时。
   // Skill offers: only show own offers in pick phase; instances are public
   if (s.skills?.offered) {
     s.skills.offered = s.skills.offered.map((o, i) => (i === viewerSeat ? o : o.map(() => '???')));

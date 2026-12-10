@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {createCard, isWild, RANKS} from '../js/cards.js';
 import {analyzeCombo, canBeat, COMBO} from '../js/rules.js';
 import {aiChoosePlay} from '../js/ai.js';
-import {createInitialState, addAI, playCards, publicState, PHASE} from '../js/game.js';
+import {createInitialState, addAI, playCards, pass, publicState, PHASE, startHand, rankScores, RANK_SCORE, applySkillAction, resumeAfterSkillPrompt} from '../js/game.js';
 import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAction} from '../js/skills/engine.js';
 import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
 import {renderCard, renderHand, visiblePlayedCards, cardFaceUrl} from '../js/ui.js';
+import {autoArrangeKeepingManual, arrangeSelectedCards, restoreSelectedGroups, defaultArrange, isArrangedGroup} from '../js/arrange.js';
+import {shouldShowPlayFx, createPlayFx, playFxAsset, PLAY_FX_BY_COMBO} from '../js/play-fx.js';
 import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS} from '../js/card-animation-timing.js';
 const card=(rank,suit='S')=>createCard(rank,suit,77);
 const cards=(...ranks)=>ranks.map((r,i)=>card(r,['S','C','D','H'][i%4]));
@@ -301,4 +303,143 @@ test('ordinary play and skill-gained cards both keep public faces for every view
     assert.ok(effects.find(e=>e.kind==='play').cards[0].id);
     assert.deepEqual(effects.find(e=>e.kind==='gain').cards.map(c=>c.rank),['A','A']);
   }
+});
+
+// ===== 恢复 / 一键理 / 自主理 (reference-game interaction spec) =====
+const arrangedHand=()=>[...cards('3','4','5','6','7'),...cards('9','9','K','A')];
+test('自主理 only accepts a valid combo >= 2 cards and marks the group manual',()=>{
+  const hand=arrangedHand(),straight=hand.slice(0,5);
+  assert.ok(arrangeSelectedCards(defaultArrange(hand,'2'),cards('3','5','9'),'2').error);
+  const r=arrangeSelectedCards(defaultArrange(hand,'2'),straight,'2');
+  assert.ok(!r.error);assert.equal(r.combo.type,COMBO.STRAIGHT);
+  const g=r.groups.find(x=>x.source==='manual');
+  assert.ok(g);assert.deepEqual(g.cards.map(c=>c.id),straight.map(c=>c.id));
+  assert.equal(flat(r.groups).length,hand.length);
+});
+test('一键理 keeps 自主理 groups and only auto-arranges the remaining cards',()=>{
+  const hand=arrangedHand(),straight=hand.slice(0,5);
+  const manual=arrangeSelectedCards(defaultArrange(hand,'2'),straight,'2').groups;
+  const out=autoArrangeKeepingManual(manual,hand,'2');
+  assert.deepEqual(flat(out).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
+  const kept=out.find(g=>g.source==='manual');
+  assert.deepEqual(kept.cards.map(c=>c.id),straight.map(c=>c.id));
+  assert.ok(out.some(g=>g.source==='auto' && g.kind==='pair' && g.cards.length===2));
+  // A hand change while auto mode is active still preserves the 自主理 group.
+  const synced=reconcileHandGroups(hand,'2','auto',out);
+  assert.ok(synced.some(g=>g.source==='manual' && g.cards.length===5));
+  assert.deepEqual(flat(synced).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
+});
+test('恢复 ungroups just the selected arranged group, other groups stay put',()=>{
+  const hand=arrangedHand(),straight=hand.slice(0,5);
+  const groups=autoArrangeKeepingManual(
+    arrangeSelectedCards(defaultArrange(hand,'2'),straight,'2').groups,hand,'2');
+  const arrangedBefore=groups.filter(isArrangedGroup);
+  const r=restoreSelectedGroups(groups,new Set([straight[0].id]),'2');
+  assert.ok(!r.error);
+  assert.deepEqual(flat(r.groups).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
+  assert.ok(!r.groups.some(g=>g.source==='manual'));
+  // Only the 自主理 straight is released; the 一键理 pair is untouched.
+  assert.equal(r.groups.filter(isArrangedGroup).length,arrangedBefore.length-1);
+  assert.ok(r.groups.some(g=>g.source==='auto' && g.kind==='pair'));
+  assert.ok(r.groups.some(g=>g.kind==='singles' && g.cards.length>=5));
+});
+test('出牌后的牌型效果只由真实出牌事件触发，且不改动任何牌',()=>{
+  assert.equal(shouldShowPlayFx([{kind:'gain'},{kind:'play'}]),true);
+  assert.equal(shouldShowPlayFx([{kind:'gain'}]),false);
+  assert.equal(shouldShowPlayFx(null),false);
+  const classes=new Set(),node={style:{},classList:{add:c=>c==='show'&&classes.add(c),remove:c=>classes.delete(c)},offsetWidth:1};
+  const fx=createPlayFx({doc:{querySelector:()=>node},duration:5});
+  const straight=[{kind:'play',cards:cards('3','4','5','6','7')}];
+  assert.equal(fx.ingest(straight,'2'),true);assert.ok(classes.has('show'));
+  assert.match(node.style.backgroundImage,/fx-straight-default\.png/);
+  fx.reset();assert.ok(!classes.has('show'));
+});
+test('七种大牌型各用一套独立的牌型动画，小牌型不展示',()=>{
+  const cases=[
+    [cards('3','4','5','6','7'),'fx-straight-default.png'],
+    [['3','4','5','6','7'].map(r=>card(r,'S')),'fx-sf-default.png'],
+    [cards('9','9','9','9'),'fx-bomb-default.png'],
+    [Array.from({length:4},()=>createCard('BJ','BJ',0)),'fx-superbomb-default.png'],
+    [cards('5','5','5','8','8'),'fx-fullhouse-default.png'],
+    [cards('5','5','5','6','6','6'),'fx-plate-default.png'],
+    [cards('4','4','5','5','6','6'),'fx-consec-default.png'],
+  ];
+  for(const [cs,name] of cases)
+    assert.equal(playFxAsset([{kind:'play',cards:cs}],'2'),'assets/components/fx/'+name);
+  assert.equal(playFxAsset([{kind:'play',cards:cards('9')}],'2'),null);
+  assert.equal(playFxAsset([{kind:'play',cards:cards('9','9')}],'2'),null);
+  assert.equal(playFxAsset([{kind:'gain',cards:cards('3','4','5','6','7')}],'2'),null);
+  assert.equal(Object.keys(PLAY_FX_BY_COMBO).length,7);
+  assert.equal(new Set(Object.values(PLAY_FX_BY_COMBO)).size,7);
+});
+
+test('掼蛋名次分：头游3/二游2/三游1/末游0，下一把发牌前累加',()=>{
+  const fresh=createInitialState({roomId:'score-test'});
+  assert.deepEqual(fresh.scoresBySeat,[0,0,0,0]);
+  assert.equal(fresh.pendingScores,null);
+  assert.equal(fresh.firstLead,0);
+  assert.deepEqual(RANK_SCORE,[3,2,1,0]);
+  assert.deepEqual(rankScores([3,1,0,2]),[1,2,0,3]);
+  assert.deepEqual(rankScores([]),[0,0,0,0]);
+  let s=base();
+  s.scoresBySeat=[4,0,0,0];
+  s.pendingScores=[1,2,0,3];
+  s.tributeState={firstLead:2,pending:[],steps:[]};
+  const next=startHand(s);
+  assert.deepEqual(next.scoresBySeat,[5,2,0,3]);
+  assert.equal(next.pendingScores,null);
+  assert.equal(next.firstLead,2);
+  assert.equal(next.phase,PHASE.PLAY);
+  const again=startHand({...next,tributeState:null});
+  assert.deepEqual(again.scoresBySeat,[5,2,0,3]);
+  assert.equal(again.firstLead,0);
+});
+
+test('连对只允许三连对、级牌三带二能压K三带二、接风、技能弃牌算名次、他人倒计时不泄漏', () => {
+  // 1. 四连对 / 多连对不是合法牌型，三连对与钢板仍合法
+  const pairs = (...rs) => rs.flatMap(r => [card(r, 'S'), card(r, 'H')]);
+  assert.equal(analyzeCombo(pairs('3', '4', '5'), '2')?.type, COMBO.CONSEC_PAIRS);
+  assert.equal(analyzeCombo(pairs('3', '4', '5', '6'), '2'), null);
+  assert.equal(analyzeCombo(pairs('3', '4', '5', '6', '7'), '2'), null);
+  assert.equal(analyzeCombo(['7', '7', '7', '8', '8', '8'].map(r => card(r)), '2')?.type, COMBO.PLATE);
+  // 6. 三张级牌带对子必须压得住三张K带对子
+  const fh = (tr, pair) => analyzeCombo([card(tr, 'S'), card(tr, 'H'), card(tr, 'C'), card(pair, 'S'), card(pair, 'H')], '2');
+  assert.equal(canBeat(fh('K', '9'), fh('2', '9'), '2'), true);
+  assert.equal(canBeat(fh('2', '9'), fh('K', '9'), '2'), false);
+  // 4. 接风：一家出完、其余都要不起时牌权给对家
+  let s = createInitialState({roomId: 'ui-test'});
+  for (let i = 0; i < 4; i++) s = addAI(s, i);
+  s.phase = PHASE.PLAY;
+  s.hands = [[card('A')], [card('3')], [card('4')], [card('5')]];
+  s.currentSeat = 0;
+  s = playCards(s, 0, s.hands[0]).state;
+  assert.equal(s.finished[0], true);
+  for (const seat of [1, 2, 3]) s = pass(s, seat).state;
+  assert.equal(s.currentSeat, 2);
+  assert.match(s.message, /接风/);
+  // 3. turnDeadline 广播给所有客户端，供当前回合玩家的 HUD 倒计时实时显示
+  s.turnDeadline = Date.now() + 30000;
+  assert.ok(publicState(s, 0).turnDeadline);
+  assert.ok(publicState(s, 2).turnDeadline);
+  // 7. 技能弃牌弃光手牌同样算名次（可继续到结算）
+  let d = base('G09');
+  d.currentSeat = 0;
+  d.hands[0] = cards('Q', 'K', 'A');
+  const played = cards('9', '9');
+  const combo = analyzeCombo(played, d.bankLevel);
+  d.lastCombo = combo; d.lastComboSeat = 1; d.leadSeat = 1;
+  d.played = [[], [], [], []]; d.played[1] = played;
+  d = afterPlaySkills(d, 1, combo, played).state;
+  const skId = d.skills.instances[0].skills.find(x => x.key === 'force_a2345').id;
+  d = applySkillAction(d, 0, {kind: 'activate', skillId: skId}).state;
+  d = applySkillAction(d, 0, {kind: 'confirm', cardIds: d.hands[0].map(c => c.id)}).state;
+  assert.equal(d.finished[0], true);
+  assert.deepEqual(d.finishOrder, [0]);
+  assert.match(d.message, /头游/);
+  assert.equal(d.finished[d.currentSeat], false);
+  const settled = resumeAfterSkillPrompt({...d, finished: [true, true, true, false],
+    hands: [[], [], [], cards('3')], finishOrder: [0, 1, 2],
+    skills: {...d.skills, prompt: null, pendingTurn: null}});
+  assert.equal(settled.phase, PHASE.SETTLE);
+  assert.equal(new Set(settled.finishOrder).size, 4);
 });

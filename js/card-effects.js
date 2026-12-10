@@ -38,7 +38,7 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
   }
   function cancel(item) {
     for (const animation of item.animations || []) animation.cancel();
-    item.releaseFallback?.();item.host?.remove();
+    item.releaseFallback?.();item.host?.remove();item.labelEl?.remove();
   }
   function reset(ui) {
     generation++;for (const item of active.values()) cancel(item);
@@ -102,7 +102,12 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     const host = doc.createElement('div');host.className = 'card-effect-batch';makeLayer().appendChild(host);item.host = host;
     const label = doc.createElement('div');label.className = 'card-effect-label';
     label.textContent = (state.seats[effect.seat]?.name || '玩家') + ' · ' + effect.label;
-    label.style.left = mid.x + 'px';label.style.top = (mid.y-64) + 'px';host.appendChild(label);
+    // The demo layer is deliberately below the HUD (z-index 2); the skill hint
+    // is a message, so it joins .prompt-stack: same adaptive weak-tip plate as
+    // .center-prompt, always directly below it and never behind the action buttons.
+    label.style.left = mid.x + 'px';label.style.top = (mid.y-64) + 'px';
+    const stack = doc.querySelector('#prompt-stack') || doc.body;
+    stack.appendChild(label);item.labelEl = label;
     const animations = [], reduced = reducedMotion ?? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     const duration = reduced ? CARD_EFFECT_REDUCED_MS : CARD_EFFECT_DURATION_MS;
     const stagger = CARD_EFFECT_STAGGER_MS;
@@ -144,7 +149,7 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
       queue.splice(i,1);active.set(key,item);pending(ui);
       starts.push((async () => {
         try {await demonstrate(item);} catch {cancel(item);} finally {
-          item.host?.remove();
+          item.host?.remove();item.labelEl?.remove();
           if (token === generation && active.get(key) === item) {
             active.delete(key);ui.recentGainIds ||= new Map();
             for (const [id,until] of ui.recentGainIds) if (until <= Date.now()) ui.recentGainIds.delete(id);

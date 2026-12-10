@@ -158,8 +158,9 @@ export function analyzeCombo(cards, levelRank) {
     }
   }
 
-  // Consecutive pairs 连对: 3+ pairs (6,8,10...)
-  if (n >= 6 && n % 2 === 0) {
+  // Consecutive pairs 连对/木板: exactly 3 consecutive pairs (6 cards).
+  // 四连对、五连对… 在掼蛋里不是合法牌型，不能让 8/10 张牌混进来。
+  if (n === 6) {
     const cp = tryConsecutivePairs(cards, levelRank);
     if (cp) {
       return {
@@ -387,7 +388,7 @@ function tryFullHouse(cards, levelRank) {
 
 function tryConsecutivePairs(cards, levelRank) {
   const pairCount = cards.length / 2;
-  if (pairCount < 3) return null;
+  if (pairCount !== 3) return null; // 连对只能是三连对（6张）
   const wilds = cards.filter((c) => isWild(c, levelRank));
   const others = cards.filter((c) => !isWild(c, levelRank) && !isJoker(c));
   if (cards.some(isJoker)) return null;
@@ -483,10 +484,11 @@ export function canBeat(prev, next, levelRank) {
 
 function rankGreater(a, b, levelRank, type) {
   if (a === b) return false;
-  if (type === COMBO.SINGLE || type === COMBO.PAIR) {
+  // 级牌（主牌）在三张 / 三带二里同样比非级牌大：三张级牌带对子必须能压三张K带对子。
+  if (type === COMBO.SINGLE || type === COMBO.PAIR || type === COMBO.TRIPLE || type === COMBO.FULLHOUSE) {
     return singleStrength(a, levelRank, a === levelRank) > singleStrength(b, levelRank, b === levelRank);
   }
-  // sequential types use natural order (high card)
+  // 顺子 / 连对 / 钢板等顺序牌型按自然点数比高牌，级牌在其中不额外升级
   return (RANK_VALUE[a] ?? -1) > (RANK_VALUE[b] ?? -1);
 }
 

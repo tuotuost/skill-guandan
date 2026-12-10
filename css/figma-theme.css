@@ -9,14 +9,17 @@
  * so every position/size below scales together instead of drifting.
  */
 
-/* Table felt: the exact 1334x750 composed canvas (green oval + wooden rim). */
+/* Table felt: 「组件 / 背景 / 牌桌 / Property 1=泳池 / bg / bg 1」(1011:13939),
+   exported through its clipping frame 1011:13938 as 1624x750. This is the
+   ORIGINAL art without the interaction mock's hand-typed room text — that
+   text is rendered live in .room-info instead. CSS green felt is the fallback. */
 .felt {
   border-radius: 24px;
   background-image:
     linear-gradient(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.04)),
-    url('../assets/table-bg-1334.png'),
+    url('../assets/table-bg-pool.png'),
     radial-gradient(ellipse at 50% 45%, #0d8a68 0%, var(--felt) 45%, var(--felt-deep) 100%);
-  background-size: cover, 100% 100%, cover;
+  background-size: cover, cover, cover;
   background-position: center, center, center;
   background-repeat: no-repeat, no-repeat, no-repeat;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -68,7 +71,15 @@
 
 /* 基础牌面: real card art. The CSS rank/suit stay in the DOM but are hidden
    while `photo` is present, so a missing PNG automatically falls back to them. */
-.card.photo { padding-top: 0; }
+/* 基础牌面 744x981 是 RGBA、四角 alpha=0；.card 的 #fff 底色和 1px 灰边框
+   会从透明圆角里透出来，形成一圈白边。真实牌面一律用透明底/透明边框。 */
+.card.photo {
+  padding-top: 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none; /* 参考牌面是干净的平铺边，没有卡片投影 */
+}
+.card.selected, .hand-group .stack .card.selected { box-shadow: none; }
 .card.photo .rank, .card.photo .suit { display: none; }
 .card .card-face {
   display: block;
@@ -79,14 +90,14 @@
   pointer-events: none;
   user-select: none;
 }
-.card.photo .level-mark { z-index: 2; }
+.card.photo .level-mark { z-index: 3; }
 /* Figma card back instead of the CSS hatch. */
 .card.back {
   background: url('../assets/card-back.png') center / 100% 100% no-repeat, #22507e;
   border-color: transparent;
 }
 
-/* The "经典 · 牌桌" canvas has a faint 大掼蛋 wordmark at its centre. */
+/* The 大掼蛋 wordmark at the centre, from 1011:13940「logo 1」. */
 .felt::before {
   content: '';
   position: absolute;
@@ -94,9 +105,9 @@
   top: 36%;
   transform: translate(-50%, -50%);
   width: min(265px, 34vw);
-  aspect-ratio: 265 / 118;
-  background: url('../assets/watermark.png') center / contain no-repeat;
-  opacity: 0.12;
+  aspect-ratio: 217 / 86;
+  background: url('../assets/components/table-logo.png') center / contain no-repeat;
+  opacity: 0.22;
   pointer-events: none;
   z-index: 0;
 }
@@ -174,9 +185,12 @@
     --s: min(0.07496vw, 0.13333vh);
     --card-w: calc(96 * var(--s));
     --card-h: calc(135 * var(--s));
-    --stack-overlap-y: calc(-83 * var(--s));
-    --row-overlap-x: calc(-8 * var(--s));
-    --unsorted-overlap-x: calc(-8 * var(--s));
+    --stack-overlap-y: calc(-95 * var(--s));
+    /* 参考牌墙：右边的牌要压在左边的牌上（覆盖掉圆角处的桌布），
+       所以列步长 84 / 卡宽 96 = 87.5%，即 12px 覆盖；组内横排同一步长。
+       层级从左到右递增由 js/ui.js 的 renderHand() 写 z-index。 */
+    --row-overlap-x: calc(-12 * var(--s));
+    --unsorted-overlap-x: calc(-12 * var(--s));
   }
   .table-screen { background: transparent; }
   .felt { margin: 0; border-radius: 0; }
@@ -251,7 +265,8 @@
   /* Seats: teammates top-centre, opponents at 27% height, cards beside them. */
   .seat { gap: calc(4 * var(--s)); }
   .seat-top { top: calc(8 * var(--s)); left: 50%; transform: translateX(-50%); }
-  .seat-top .played-area { min-height: calc(113 * var(--s)); }
+  /* Keep 队友's played cards above the action-bar band (y=248..322). */
+  .seat-top .played-area { min-height: calc(92 * var(--s)); max-height: calc(92 * var(--s)); }
   .seat-left { left: calc(12 * var(--s)); top: calc(205 * var(--s)); flex-direction: row; align-items: flex-start; }
   .seat-right { right: calc(12 * var(--s)); top: calc(205 * var(--s)); flex-direction: row-reverse; align-items: flex-start; }
   .seat-left .played-area, .seat-right .played-area {
@@ -264,7 +279,7 @@
   /* Played cards are public and sit in the middle band, not under any badge. */
   .played-area { gap: calc(1 * var(--s)); }
   .played-area .card.tiny { width: calc(54 * var(--s)); height: calc(76 * var(--s)); }
-  .felt::before { top: 36%; width: calc(265 * var(--s)); opacity: 0.16; }
+  .felt::before { top: calc(265 * var(--s)); width: calc(217 * var(--s)); height: calc(86 * var(--s)); opacity: 0.42; }
   .center-prompt { top: 20%; }
   .center-prompt .msg { font-size: calc(15 * var(--s)); }
   .discard-pile { top: 62%; left: 90%; width: calc(38 * var(--s)); height: calc(52 * var(--s)); }
@@ -302,33 +317,81 @@
   }
   .bottom-row .hand-area { width: 100%; gap: 0; }
 
-  /* Columns of real cards from autoArrange, exactly like 大掼蛋's 牌墙. */
+  /* Columns of real cards from autoArrange, exactly like 大掼蛋's 牌墙.
+     No overflow clipping: `overflow-x:auto` makes `overflow-y:visible` compute
+     to `auto`, which cut off the lifted selected card and its orange outline.
+     Headroom padding keeps the whole selection inside the hand lane. */
   .hand-groups, .hand-groups.mode-smart, .hand-groups.mode-auto,
   .hand-groups.mode-manual, .hand-groups.mode-none {
-    gap: calc(2 * var(--s));
+    position: relative; z-index: 4; /* 名称框(z=1)在手牌下方 */
+    gap: 0;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: visible;
+    overflow: visible;
     justify-content: safe center;
     align-items: flex-end;
-    padding: 0 calc(8 * var(--s));
-    max-width: calc(1180 * var(--s));
+    padding: calc(30 * var(--s)) calc(8 * var(--s)) 0;
+    max-width: calc(980 * var(--s));
     margin: 0 auto;
     scrollbar-width: none;
   }
   .hand-groups::-webkit-scrollbar { display: none; }
-  .hand-group { gap: calc(1 * var(--s)); }
-  .hand-group .stack .card { box-shadow: 0 calc(2 * var(--s)) calc(5 * var(--s)) rgba(0,0,0,.45); }
+  /* 12px 覆盖（列步长 84 / 卡宽 96 ≈ 87.5%），flex gap 不能为负，
+     所以用相邻组的负 margin 实现，同时把整面牌墙压回 1334 画布内。 */
+  .hand-group + .hand-group { margin-left: calc(-12 * var(--s)); }
+  .hand-group { gap: calc(1 * var(--s)); position: relative; }
+  .hand-group .stack .card { box-shadow: none; }
   .hand-group .stack .card.selected { transform: translateY(calc(-18 * var(--s))); outline-width: calc(3 * var(--s)); }
-  .group-label {
-    font-size: calc(11 * var(--s));
-    padding: calc(1 * var(--s)) calc(6 * var(--s));
-    border-radius: calc(3 * var(--s));
-    margin-top: calc(2 * var(--s));
-  }
   .card .rank { font-size: calc(20 * var(--s)); }
   .card .suit { font-size: calc(22 * var(--s)); }
-  .card .level-mark { font-size: calc(10 * var(--s)); padding: calc(1 * var(--s)) calc(3 * var(--s)); }
+  /* Figma 1008:41655「级牌角标」(105x140 on a 114x152 card): green diagonal
+     corner plate scaled to our 96x135 card + live 级 text. No 配 pill. */
+  .card .level-mark, .card.wild .level-mark {
+    position: absolute;
+    right: 0; top: 0;
+    /* 用卡片百分比而非固定像素：出牌后 .card.tiny 缩到 54x76，角标必须一起缩放。
+       正确参考图里绿色三角约占卡片 35% 宽 / 24% 高，底板本身是它的两倍。 */
+    width: 72%; height: 48%;
+    padding: calc(2 * var(--s)) calc(4 * var(--s)) 0 0;
+    box-sizing: border-box;
+    background: url('../assets/components/card-level-corner.png') center / 100% 100% no-repeat;
+    border-radius: 0;
+    color: #fff;
+    font-size: calc(18 * var(--s));
+    font-weight: 700;
+    line-height: 1;
+    text-align: right;
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
+    pointer-events: none;
+    z-index: 3;
+  }
+  /* 「牌型标识」315:3360 (28x49 blue) / 「逢人配」315:3359 (28x68 orange):
+     vertical badge overlaid on the group's last card, live text inside. */
+  .combo-mark {
+    position: absolute;
+    left: calc(4 * var(--s)); bottom: calc(6 * var(--s));
+    min-width: calc(28 * var(--s)); min-height: calc(49 * var(--s));
+    padding: calc(6 * var(--s)) 0;
+    box-sizing: border-box;
+    /* vertical-rl 下单行文本默认贴右侧；flex 双向居中让文字落在底板正中。 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    text-align: center;
+    background: url('../assets/components/card-combo-mark.png') center / 100% 100% no-repeat;
+    color: #fff;
+    font-size: calc(18 * var(--s));
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: calc(1 * var(--s));
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.25);
+    pointer-events: none;
+    z-index: 4;
+  }
+  .combo-mark.wild { background-image: url('../assets/components/card-wild-mark.png'); }
+  /* 打出后的小牌：角标文字也跟着缩小，不再保持手牌 20px。 */
+  .card.tiny .level-mark { font-size: calc(10 * var(--s)); padding-right: calc(2 * var(--s)); }
 
   /* Action bar in the centre of the felt (不出 / 提示 / 计时 / 出牌). */
   .action-bar {
@@ -337,6 +400,8 @@
     top: calc(248 * var(--s));
     transform: translateX(-50%);
     z-index: 6;
+    /* Fixed band y=248..322; the 100px chick dial is allowed to overhang. */
+    height: calc(74 * var(--s));
     min-height: 0;
     gap: calc(14 * var(--s));
     flex-wrap: nowrap;
@@ -415,5 +480,978 @@
     justify-content: center;
     pointer-events: none;
     z-index: 1;
+  }
+
+  /* ==================================================================
+     「组件 / 牌面&对局」(Figma y11WIWuBXwvAU7DixJwe68, canvas 63-1342)
+     Real HUD components replace the CSS-drawn ones. Items the project has
+     no logic for (站起/观战/规则/对局/更多/聊天/目标过6/段位/豆子) are
+     display-only art, drawn with backgrounds and pseudo-elements.
+     ================================================================== */
+
+  /* ===== Topbar split into two edge-pinned clusters (1008:45941) =====
+     Left = 更多 / 我方 / 对方 / 目标, pinned to the very left.
+     Right = 站起/观战/规则/对局 / 电池+wifi+北京时间 / 胶囊双热区,
+             pinned to the very right. All configurable text is live DOM,
+             so 我方/对方级数、目标、时间 no longer come from a baked PNG. */
+  .table-topbar {
+    padding: 0;
+    height: calc(80 * var(--s));
+    background: none;
+    pointer-events: none;
+  }
+  .table-topbar::before, .table-topbar::after { display: none; }
+  .scoreboard, .goal-chip, .topbar-actions { display: none; }
+  .topbar-left, .topbar-right {
+    position: fixed;
+    top: 0;
+    height: calc(80 * var(--s));
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+    z-index: 7;
+  }
+  .topbar-left { left: 0; padding-left: calc(14 * var(--s)); gap: calc(4 * var(--s)); }
+  .topbar-right { right: 0; padding-right: calc(14 * var(--s)); gap: calc(6 * var(--s)); }
+
+  /* 更多 icon: 1008:45997 (only the display-only list glyph). */
+  .tb-more {
+    width: calc(51 * var(--s)); height: calc(66 * var(--s));
+    background: url('../assets/components/topbar-more.png') center / 100% 100% no-repeat;
+    flex: none;
+  }
+  /* 我方 / 对方 level chips: 1008:41546 / 1008:41553, header art + live letter. */
+  .tb-level {
+    position: relative;
+    width: calc(60 * var(--s)); height: calc(69 * var(--s));
+    background: url('../assets/components/topbar-level-body.png') center / 100% 100% no-repeat;
+    border-radius: calc(7 * var(--s));
+    flex: none;
+  }
+  .tb-level-lbl, .tb-level-val {
+    position: absolute; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff;
+  }
+  .tb-level-lbl {
+    top: 0; height: calc(27 * var(--s));
+    border-radius: calc(7 * var(--s)) calc(7 * var(--s)) 0 0;
+    background: url('../assets/components/topbar-level-us.png') center / 100% 100% no-repeat;
+    font-size: calc(20 * var(--s));
+  }
+  /* Figma 只有灰色「我方」/红色「对方」两种底板，没有蓝色变体：
+     蓝色用 CSS 渐变 / 文字色实现（白色牌身区不变），与对方红色形成对比。 */
+  .tb-level.us .tb-level-lbl {
+    background: linear-gradient(to top, #2e79c7, #1b57a0);
+  }
+  .tb-level.them .tb-level-lbl { background-image: url('../assets/components/topbar-level-them.png'); }
+  .tb-level-val {
+    top: calc(27 * var(--s)); bottom: 0;
+    color: #1b57a0; font-size: calc(30 * var(--s)); font-weight: 600;
+  }
+  .tb-level.them .tb-level-val { color: #b3281f; }
+  /* 目标 plate: 1008:41622, live 过A text (1008:41629 arrow is clean art). */
+  .tb-goal {
+    position: relative;
+    width: calc(120 * var(--s)); height: calc(65 * var(--s));
+    border-radius: calc(7 * var(--s));
+    /* 1008:41624/41626 的导出图里烘焙了「目标」「过6」白字，不能用；
+       只用纯色底板 + 实时 DOM 文字，目标值由 state.goal 决定（过A）。 */
+    background: rgba(8, 36, 64, 0.62);
+    flex: none;
+  }
+  .tb-goal-top, .tb-goal-bottom {
+    position: absolute; left: 0; width: calc(88 * var(--s)); height: calc(36 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: calc(20 * var(--s));
+  }
+  .tb-goal-top { top: calc(-3 * var(--s)); }
+  .tb-goal-bottom { top: calc(33 * var(--s)); }
+  .tb-goal-arrow {
+    position: absolute; right: 0; top: calc(1 * var(--s));
+    width: calc(32 * var(--s)); height: calc(63 * var(--s));
+    background: url('../assets/components/topbar-goal-arrow.png') center / 100% 100% no-repeat;
+  }
+  /* Right: display-only 站起/观战/规则/对局 strip (1008:46017). */
+  .tb-icons {
+    width: calc(261 * var(--s)); height: calc(68 * var(--s));
+    background: url('../assets/components/topbar-icons.png') center / 100% 100% no-repeat;
+    flex: none;
+  }
+  .tb-clock {
+    width: calc(59 * var(--s)); height: calc(56 * var(--s));
+    position: relative; flex: none;
+  }
+  /* 电池/wifi 放大约 1.35 倍并整体下移，贴近下方时间，不再挤在顶栏最上沿。 */
+  .tb-status {
+    position: absolute; left: 0; top: calc(12 * var(--s));
+    width: calc(59 * var(--s)); height: calc(20 * var(--s));
+  }
+  .tb-battery, .tb-wifi { position: absolute; top: 0; background-repeat: no-repeat; }
+  .tb-battery {
+    left: 0; width: calc(32 * var(--s)); height: calc(18 * var(--s));
+    background: url('../assets/components/topbar-battery.png') center / contain no-repeat;
+  }
+  .tb-wifi {
+    left: calc(34 * var(--s)); width: calc(26 * var(--s)); height: calc(19 * var(--s));
+    background: url('../assets/components/topbar-wifi.png') center / contain no-repeat;
+  }
+  .tb-time {
+    position: absolute; left: 0; bottom: 0;
+    width: calc(59 * var(--s)); height: calc(21 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: calc(18 * var(--s)); font-weight: 600;
+    white-space: nowrap;
+  }
+  /* 胶囊按钮 1008:45954: left half (三点) keeps its gray background,
+     right half (圆环) is the red dissolve-room hotspot. */
+  .tb-capsule {
+    position: relative;
+    width: calc(150 * var(--s)); height: calc(50 * var(--s));
+    background: url('../assets/components/topbar-capsule.png') center / 100% 100% no-repeat;
+    flex: none;
+    pointer-events: auto;
+  }
+  .tb-cap {
+    position: absolute; top: 0; height: calc(50 * var(--s));
+    width: calc(75 * var(--s));
+    border: 0; padding: 0; background: none; cursor: pointer;
+  }
+  .tb-cap-left { left: 0; border-radius: calc(25 * var(--s)) 0 0 calc(25 * var(--s)); }
+  .tb-cap-right {
+    right: 0;
+    border-radius: 0 calc(25 * var(--s)) calc(25 * var(--s)) 0;
+    background: none; /* 红色太突兀，恢复胶囊原本的灰底 */
+  }
+  .tb-cap-right.hidden { display: none; }
+  .tb-cap.armed { background: rgba(255, 255, 255, 0.18); }
+  .tb-cap:hover { filter: brightness(1.12); }
+
+  /* ===== Four avatar groups = clean art + live DOM text =====
+     No composite component PNG: 头像 932:1745, 头像框 931:5200(touxk_haitan),
+     剩X张底板 1008:41754, 房 1008:48214, 首 949:9770, 头衔 1001:32840,
+     分 1008:46343, 队友/对手 1008:41739 / 1008:48043.
+     名字/分数/剩X张/房/首/队友对手 全部由 renderSeat() 实时写 DOM。 */
+  /* Keep the bottom-left badge's `position:fixed` from the layout block above:
+     this selector is intentionally weaker (0,1,0) than `.bottom-row > .player-badge`. */
+  .player-badge {
+    display: block;
+    position: relative;
+    padding: 0;
+    gap: 0;
+    border: 0;
+    background: none;
+  }
+  .player-badge.offline { opacity: 0.55; }
+  .hud-art {
+    position: absolute;
+    width: calc(98 * var(--s)); height: calc(98 * var(--s));
+  }
+  /* 头像框按用户要求整个删掉，只保留 932:1745 头像本身 */
+  .hud-avatar {
+    position: absolute; inset: 0;
+    background: url('../assets/components/avatar-common.png') center / 100% 100% no-repeat;
+  }
+  /* 房/首：按比例缩小，放在头像可见区右上方且不越出头像
+     （可见区约 71x72 居中于 98，即 x13.5..84.5 / y13.5..85.5） */
+  .hud-host, .hud-first {
+    position: absolute;
+    left: calc(66 * var(--s));
+    width: calc(18 * var(--s)); height: calc(19 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(14 * var(--s)); font-weight: 700;
+    border-radius: calc(4 * var(--s));
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
+  }
+  .hud-host { top: calc(16 * var(--s)); }
+  .hud-first { top: calc(37 * var(--s)); }
+  .hud-host { background: url('../assets/components/badge-host.png') center / 100% 100% no-repeat; color: #fff; }
+  .hud-first { background: url('../assets/components/badge-first.png') center / 100% 100% no-repeat; color: #9a3d09; }
+  .hud-host.hidden, .hud-first.hidden, .hud-remain.hidden { display: none; }
+  /* 四家回合倒计时：用「小鸡计时器」1008:52314 同款 UI，位置按参考稿三个区域 */
+  .hud-timer {
+    position: absolute;
+    width: calc(80 * var(--s)); height: calc(80 * var(--s));
+    display: grid; place-items: center;
+    background: url('../assets/components/timer-real.png') center / contain no-repeat;
+    color: #fff;
+    font: 700 calc(26 * var(--s)) var(--font-ui);
+    text-shadow: 0 calc(2 * var(--s)) calc(4 * var(--s)) rgba(0,0,0,.8);
+    z-index: 7;
+    pointer-events: none;
+  }
+  .hud-timer-num { transform: translateY(calc(2 * var(--s))); line-height: 1; }
+  .hud-timer.urgent .hud-timer-num { color: #ffd0d0; }
+  .hud-timer[data-timer-pos="top"] { left: calc(559 * var(--s)); top: calc(110 * var(--s)); }
+  .hud-timer[data-timer-pos="left"] { left: calc(127 * var(--s)); top: calc(215 * var(--s)); }
+  .hud-timer[data-timer-pos="right"] { left: calc(1086 * var(--s)); top: calc(215 * var(--s)); }
+  .hud-tag {
+    position: absolute;
+    width: calc(49 * var(--s)); height: calc(23 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(18 * var(--s)); color: #fff;
+    background: url('../assets/components/tag-team.png') center / 100% 100% no-repeat;
+  }
+  .player-badge.opponent .hud-tag { background-image: url('../assets/components/tag-opp.png'); }
+  /* 名称/分数的黑色框背景（1008:47700 Rectangle 12 / 1008:47702 Rectangle 13，
+     黑色 20% 透明圆角底板），之前拆分时漏掉，现加回。 */
+  .hud-info {
+    position: absolute;
+    /* 整体等比缩小：117x98 → 86x72，上下最高不超过可见头像(约 72 高)的上下。
+       层级压到手牌之下（手牌 .hand-groups z=4），被手牌盖住是符合预期的。 */
+    width: calc(86 * var(--s)); height: calc(72 * var(--s));
+    z-index: 1;
+    display: flex; flex-direction: column; gap: calc(1 * var(--s));
+    align-items: center; justify-content: center; text-align: center;
+    box-sizing: border-box;
+    padding: calc(3 * var(--s)) calc(6 * var(--s));
+    border-radius: calc(8 * var(--s));
+    background: url('../assets/components/hud-info-plate.png') center / 100% 100% no-repeat;
+  }
+  /* 名称 20px 合适；头衔文字、分 icon、分数数字都调小一档 */
+  .hud-title {
+    width: calc(72 * var(--s)); height: calc(21 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    background: url('../assets/components/badge-title.png') center / 100% 100% no-repeat;
+    color: #fff; font-size: calc(11 * var(--s)); font-weight: 700;
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.5);
+  }
+  .hud-name {
+    color: #fff; font-size: calc(20 * var(--s)); font-weight: 700;
+    text-shadow: 0 calc(2 * var(--s)) calc(3 * var(--s)) rgba(0,0,0,.85);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: calc(105 * var(--s)); text-align: center;
+  }
+  .hud-score {
+    display: flex; align-items: center; justify-content: center; gap: calc(4 * var(--s));
+    padding: 0 calc(4 * var(--s));
+    border-radius: calc(4 * var(--s));
+    background: url('../assets/components/hud-score-plate.png') center / 100% 100% no-repeat;
+  }
+  .hud-fen {
+    width: calc(20 * var(--s)); height: calc(20 * var(--s));
+    font-size: 0; color: transparent;
+    background: url('../assets/components/icon-fen.png') center / 100% 100% no-repeat;
+  }
+  .hud-points {
+    color: #fff; font-size: calc(18 * var(--s)); font-weight: 700;
+    text-shadow: 0 calc(2 * var(--s)) calc(3 * var(--s)) rgba(0,0,0,.85);
+  }
+  .hud-remain {
+    position: absolute;
+    /* 中央提示底板盖住队友的剩X张是符合预期的，不额外抬层级 */
+    width: calc(86 * var(--s)); height: calc(32 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    background: url('../assets/components/badge-remain.png') center / 100% 100% no-repeat;
+    color: #9a3d09; font-size: calc(22 * var(--s)); font-weight: 700;
+    border-radius: calc(6 * var(--s));
+    white-space: nowrap;
+  }
+  /* ---- per-seat geometry (design px on the 1334x750 canvas) ----
+     统一：头像 98x98、黑框 117x98（等高、顶底对齐），横向座位间隙 14px。
+     队友/对手的标识都用「相对各自头像 left+14 / top+63」的同一偏移，
+     即正好贴在头像可见区（约 71x72，居中于 98）的左下角。 */
+  .seat-top .player-badge { width: calc(249 * var(--s)); height: calc(100 * var(--s)); }
+  .seat-top .hud-art { left: calc(8 * var(--s)); top: calc(1 * var(--s)); }
+  .seat-top .hud-tag { left: calc(22 * var(--s)); top: calc(64 * var(--s)); }
+  .seat-top .hud-info { left: calc(120 * var(--s)); top: calc(15 * var(--s)); }
+  /* 队友：剩X张放在头像下方空白区，按头像中心居中 */
+  .seat-top .hud-remain { left: calc(14 * var(--s)); top: calc(103 * var(--s)); }
+
+  .seat-left .player-badge, .seat-right .player-badge {
+    width: calc(117 * var(--s)); height: calc(176 * var(--s));
+  }
+  .seat-left .hud-art, .seat-right .hud-art { left: calc(6 * var(--s)); top: 0; }
+  /* 对手标识与队友同一相对头像偏移，贴可见区左下角 */
+  .seat-left .hud-tag, .seat-right .hud-tag { left: calc(20 * var(--s)); top: calc(63 * var(--s)); }
+  /* 竖排座位：黑框紧贴头像下沿，不再与头像重叠 */
+  /* 名称框与头像同心：art 相对徽章 left=6、宽 98 → 中心 55；
+     86 宽的黑框 left 应为 55-43=12，否则会歪到左边 12px。 */
+  .seat-left .hud-info, .seat-right .hud-info { left: calc(12 * var(--s)); top: calc(100 * var(--s)); }
+  /* 对手：剩X张放在黑框下方空白区居中 */
+  .seat-left .hud-remain, .seat-right .hud-remain { left: calc(12 * var(--s)); top: calc(180 * var(--s)); }
+
+  .bottom-row > .player-badge { width: calc(268 * var(--s)); height: calc(79 * var(--s)); }
+  .bottom-row > .player-badge .hud-art { left: 0; top: calc(-9 * var(--s)); }
+  .bottom-row > .player-badge .hud-tag { display: none; }
+  .bottom-row > .player-badge .hud-info { left: calc(112 * var(--s)); top: calc(5 * var(--s)); }
+  /* 我方：剩X张放到名称黑框右方，底边与黑框底边齐平
+     （黑框绝对 124,652,117x98 → 底 750；标识 86x32 → 249,718） */
+  .bottom-row > .player-badge .hud-remain { left: calc(206 * var(--s)); top: calc(45 * var(--s)); }
+
+  /* ===== Skill panels: 参考布局，圆形图标 + 下方「技能N」标签 =====
+     不按像素精量，按参考图大致比例取 60 见方、两个横排(132 宽)；
+     justify-content:center 保证只有一个技能时也居中，不会贴边。 */
+  .seat-skills, .my-skills {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: center;
+    gap: calc(6 * var(--s));
+    width: calc(132 * var(--s));
+    height: calc(78 * var(--s));
+    min-width: 0; max-width: none; padding: 0;
+  }
+  .seat-skills { position: absolute; }
+  .seat-top .seat-skills, .seat-left .seat-skills, .seat-right .seat-skills { max-width: none; }
+  /* 生成的透明圆形徽章：按钮本身不画底色/描边/投影，避免方形白底或多余背景 */
+  .seat-skills .skill-icon, .my-skills .skill-icon {
+    width: calc(60 * var(--s)); height: calc(60 * var(--s));
+    font-size: calc(20 * var(--s));
+    border: 0; padding: 0;
+    background: transparent;
+    box-shadow: none;
+    flex-shrink: 0;
+  }
+  .skill-icon .skill-art {
+    position: absolute; inset: 0;
+    display: block;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    border-radius: 50%;
+    pointer-events: none;
+    user-select: none;
+  }
+  .skill-icon.ready {
+    box-shadow: 0 0 0 calc(2 * var(--s)) rgba(255, 220, 120, 0.85),
+                0 0 calc(14 * var(--s)) rgba(255, 210, 90, 0.55);
+    border-radius: 50%;
+  }
+  .seat-skills .skill-icon .lab, .my-skills .skill-icon .lab {
+    display: block;
+    bottom: calc(-18 * var(--s));
+    font-size: calc(12 * var(--s));
+  }
+  /* 次数底板也是同风格圆形透明图，数字/∞ 保持实时文字 */
+  .seat-skills .skill-icon .badge, .my-skills .skill-icon .badge {
+    min-width: calc(24 * var(--s)); height: calc(24 * var(--s));
+    font-size: calc(12 * var(--s));
+    top: calc(-6 * var(--s)); right: calc(-6 * var(--s));
+    padding: 0; border: 0; border-radius: 50%;
+    background: url('../assets/components/skills/sk-uses.png') center / 100% 100% no-repeat;
+    color: #fff4d6;
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0, 0, 0, 0.85);
+  }
+  /* 队友右侧有其它 UI 遮挡，技能改到头像左侧并垂直居中 */
+  .seat-top .seat-skills { left: calc(-130 * var(--s)); top: calc(11 * var(--s)); }
+  /* 两名对手与我方按参考图放在各自头像上方 */
+  .seat-left .seat-skills { left: calc(6 * var(--s)); top: calc(-84 * var(--s)); }
+  .seat-right .seat-skills { right: calc(6 * var(--s)); top: calc(-84 * var(--s)); }
+  .my-skills {
+    flex-direction: row; align-items: flex-start;
+    left: calc(12 * var(--s)); top: calc(566 * var(--s));
+    right: auto; bottom: auto;
+    z-index: 5;
+  }
+
+  /* Centre action strip from 「不出/闹钟/ok」: real blue/orange pills with the
+     design's outline lettering plus the chick countdown dial.
+     「btn / 组件 / btn_5号(对局)」= 1131:43396 (1131:43395 大-蓝-短 /
+     1131:43394 大-黄-短) is the CLEAN reference: a capsule with only its soft
+     drop shadow. No gradient, no translucent rect, no extra background layer —
+     the whole button box must stay transparent outside the capsule. */
+  .action-bar { gap: calc(12 * var(--s)); }
+  .action-bar .btn-lg {
+    width: calc(155 * var(--s));
+    height: calc(74 * var(--s));
+    font-size: 0;
+    color: transparent;
+    text-shadow: none;
+    box-shadow: none;
+    border: 0;
+    letter-spacing: 0;
+    background-color: transparent;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  #btn-pass { background-image: url('../assets/components/action-pass.png'); }
+  #btn-hint { background-image: url('../assets/components/action-hint.png'); }
+  #btn-play { background-image: url('../assets/components/action-play.png'); }
+  /* 不出 is the size reference: its 400x190 art has transparent padding and its
+     capsule renders at ~152x56 design px. The btn_5号 exports are almost all
+     capsule (402/414 x 148/168), so 100% 100% made 提示/出牌 ~150x65 — visibly
+     longer/taller. Scale their art to 156x64 so the visible capsules match.
+     No bitmap is touched; only the CSS background size changes. */
+  #btn-hint, #btn-play {
+    background-size: calc(156 * var(--s)) calc(64 * var(--s));
+    /* 不出 的胶囊底边距盒子底 ~7.4px (28..171 of 190 -> 10.9..66.6 of 74);
+       btn_5号 图的留白只在下方，居中后胶囊底只到 61px，比 不出 高约 5.6px。
+       把图整体下移 5.6px（顶部偏移 5 -> 10.6）即可让三条底边齐平。 */
+    background-position: center calc(10.6 * var(--s));
+  }
+  /* Real chick dial: 「组件 / 对局 / 不出/闹钟/ok / 我的 / 1008:52314」.
+     No screenshot crop — the exported RECTANGLE fill itself. */
+  .turn-timer, .turn-timer.urgent {
+    width: calc(100 * var(--s));
+    height: calc(100 * var(--s));
+    border: 0;
+    box-shadow: none;
+    background: url('../assets/components/timer-real.png') center / contain no-repeat;
+    color: #fff;
+    font-size: calc(28 * var(--s));
+    text-shadow: 0 calc(2 * var(--s)) calc(4 * var(--s)) rgba(0, 0, 0, 0.8);
+    padding: 0;
+    animation: none;
+  }
+  /* The brown dial inside timer-real.png is ~44% of the plate: keep digits inside it. */
+  .turn-timer-num { transform: translateY(calc(2 * var(--s))); line-height: 1; }
+
+  /* Bottom tool bar: 恢复 / 一键理 skins, plus a display-only 聊天 button. */
+  .tool-bar .btn {
+    width: calc(124 * var(--s));
+    height: calc(43 * var(--s));
+    padding: 0;
+    font-size: 0;
+    color: transparent;
+    border: 0;
+    box-shadow: none;
+    background-color: transparent;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  /* The earlier ID-level icon rules have higher specificity: override their
+     18x20 icon sizing and 32px padding so the full button skin shows. */
+  .tool-bar #btn-reset-sel, .tool-bar #btn-arrange {
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    padding-left: 0;
+  }
+  #btn-reset-sel { background-image: url('../assets/components/btn-restore.png'); }
+  #btn-arrange { background-image: url('../assets/components/btn-sort.png'); }
+  .tool-bar::after {
+    content: '';
+    width: calc(124 * var(--s));
+    height: calc(43 * var(--s));
+    background: url('../assets/components/btn-chat.png') center / 100% 100% no-repeat;
+    pointer-events: none;
+    flex-shrink: 0;
+  }
+
+  /* 「同花顺 ♠♥♣♦」 bottom legend as the design's real suit art. */
+  .felt::after {
+    content: '同花顺';
+    justify-content: flex-start;
+    padding-left: calc(22 * var(--s));
+    background:
+      url('../assets/components/straight-flush-label.png') right calc(14 * var(--s)) center / calc(160 * var(--s)) auto no-repeat,
+      rgba(0, 0, 0, 0.34);
+    color: #fff;
+    font-size: calc(22 * var(--s));
+    font-weight: 800;
+    letter-spacing: calc(2 * var(--s));
+    text-shadow: 0 calc(2 * var(--s)) calc(3 * var(--s)) #000;
+  }
+
+  /* 「tips / 弱提示」(2403:8922): the real gradient plate (2403:8923) plus its
+     star overlay (2403:8924). The component's sample text 成功发送招募信息~
+     (2403:8928) is deliberately excluded — our own live message sits on top.
+     Both plates are ADAPTIVE: 515x80 is only the minimum, padding adds room
+     for longer messages, and they never wrap into a second line. */
+  .prompt-stack {
+    position: absolute;
+    left: 50%;
+    top: calc(88 * var(--s)); /* 两块 80px 底板到 y=248，正好在按钮带上沿之上 */
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: max-content;
+    max-width: calc(1000 * var(--s));
+    z-index: 4;
+    pointer-events: none;
+  }
+  .center-prompt {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: max-content;
+    min-width: calc(515 * var(--s));
+    min-height: calc(80 * var(--s));
+    max-width: calc(1000 * var(--s));
+    padding: calc(10 * var(--s)) calc(36 * var(--s));
+    box-sizing: border-box;
+    white-space: nowrap;
+    text-align: center;
+    pointer-events: none;
+  }
+  .center-prompt::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      url('../assets/components/tips-bg-weak.png') center / 100% 100% no-repeat,
+      url('../assets/components/tips-bg-plate.png') center / 100% 100% no-repeat;
+    border-radius: calc(10 * var(--s));
+    opacity: 0.6; /* 底板 60% 不透明度，文字本身保持全不透明 */
+    pointer-events: none;
+    z-index: -1;
+  }
+  /* 2403:8928「成功发送招募信息~」= 30px 白字，按设计稿还原字号。 */
+  .center-prompt .msg {
+    color: #fff;
+    font-size: calc(30 * var(--s));
+    font-weight: 700;
+    text-shadow: 0 calc(2 * var(--s)) calc(3 * var(--s)) #000, 0 0 calc(6 * var(--s)) #000;
+  }
+
+  /* 「1011:13941 Group 77503」 room info, but live: 技能 instead of 经典,
+     and the room number comes from state.roomId on every render. Text metrics
+     come from the two TEXT nodes: 20px, black @25%, line-height 22.89px;
+     「复制」 keeps the teal underline from Line 46 (1011:13944). */
+  .room-info {
+    position: absolute;
+    left: 50%;
+    top: calc(324 * var(--s)); /* +12设计像素，避开操作条下沿 y=322 */
+    transform: translateX(-50%);
+    width: calc(230 * var(--s));
+    text-align: left;
+    color: rgba(0, 0, 0, 0.25);
+    font-size: calc(20 * var(--s));
+    line-height: calc(22.89 * var(--s));
+    font-weight: 400;
+    letter-spacing: 0;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1; /* background info: buttons/cards always draw above it */
+  }
+  .room-info-copy { border-bottom: calc(1 * var(--s)) solid #006d64; }
+
+  /* 弃牌库、分数、背景里的级牌标签都不要；牌面自身的 .level-mark 保留。
+     Only the display plates are removed — no play/hand DOM is touched. */
+  #discard-pile, .discard-pile::before, .my-skills::before { display: none !important; content: none !important; }
+  .my-skills { position: fixed; }
+
+  /* Message lane: the marquee plate (y=120..180) and the action buttons
+     (y=248..322) must never have a toast or skill banner drawn over them.
+     The skill banner duplicates `state.message` already shown in the marquee,
+     so on the desktop canvas it is display-only and hidden. */
+  .center-prompt { z-index: 4; }
+  #screen-table > .skill-banner { display: none; }
+  .toast {
+    top: calc(188 * var(--s));
+    padding: calc(6 * var(--s)) calc(18 * var(--s));
+    border-radius: calc(10 * var(--s));
+    font-size: calc(15 * var(--s));
+    z-index: 9;
+  }
+  /* Skill gain/transfer flying cards were z-index 60 and staged at .72/.38 of
+     the felt, i.e. right on top of 出牌 and under the marquee. Keep the demo,
+     but paint it below every HUD layer so nothing overlaps the controls. */
+  .card-effects-layer { z-index: 2; }
+
+  /* 使用技能后的提示：与弱提示框同样的蓝底板、同样的 60% 不透明度、
+     同样的 30px 白字和同样的自适应规则，由 .prompt-stack 排在提示框正下方。
+     JS 仍写 inline left/top 供其他视口使用，桌面端改回 auto 交给消息栈布局。 */
+  .card-effect-label {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    transform: none;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: max-content;
+    min-width: calc(515 * var(--s));
+    min-height: calc(80 * var(--s));
+    max-width: calc(1000 * var(--s));
+    padding: calc(10 * var(--s)) calc(36 * var(--s));
+    box-sizing: border-box;
+    white-space: nowrap;
+    border: 0;
+    border-radius: calc(10 * var(--s));
+    background: none;
+    box-shadow: none;
+    color: #fff;
+    font: 700 calc(30 * var(--s)) var(--font-ui);
+    text-align: center;
+    text-shadow: 0 calc(2 * var(--s)) calc(3 * var(--s)) #000, 0 0 calc(6 * var(--s)) #000;
+    /* Pure display layer; the whole message band sits above the action buttons. */
+    pointer-events: none;
+    z-index: 4;
+  }
+  .card-effect-label::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: calc(10 * var(--s));
+    background:
+      url('../assets/components/tips-bg-weak.png') center / 100% 100% no-repeat,
+      url('../assets/components/tips-bg-plate.png') center / 100% 100% no-repeat;
+    opacity: 0.6;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  /* 「不出」标记：设计稿 不出/闹钟/ok 的文字约 40px，放大到能一眼看到。 */
+  .pass-flag {
+    background: rgba(0, 0, 0, 0.55);
+    padding: calc(10 * var(--s)) calc(26 * var(--s));
+    border-radius: calc(12 * var(--s));
+    color: #fff;
+    font-size: calc(40 * var(--s));
+    font-weight: 700;
+    line-height: 1.1;
+    text-shadow: 0 calc(2 * var(--s)) calc(4 * var(--s)) #000;
+    white-space: nowrap;
+  }
+
+  /* 「一键理 / 自主理」 share one slot: >=2 selected cards swap in 自主理.
+     The unused button is display:none so the tool bar keeps 恢复/理牌/聊天.
+     自主理 reuses the SAME btn_对局内(小) blue capsule (1008:47242), the same
+     white outline vector icon (1008:47249) and the same white text as
+     恢复 / 一键理 — only the label differs. No green chip.
+     Figma's 恢复/一键理/聊天 TEXT is 30px in a 144x47 component; our 124x43
+     capsule scales it to ~23.5px, so live 自主理 text is 23px and sits 3px up. */
+  .tool-bar #btn-manual-arrange.hidden, .tool-bar #btn-arrange.hidden { display: none; }
+  .tool-bar #btn-manual-arrange {
+    background-image: url('../assets/components/btn-blue-base.png');
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    /* 再缩一档并上抬：烘焙字「恢复」约 23.5 设计像素高，实时字 26px 仍偏高且
+       垂直中心低 ~4px。23px + flex 居中 + 6px 下内边距把文字抬到同一基线。 */
+    display: flex;
+    align-items: center;
+    font-size: calc(23 * var(--s));
+    font-weight: 400;
+    color: #fff;
+    text-shadow: 0 calc(2 * var(--s)) calc(4 * var(--s)) rgba(0, 0, 0, 0.25);
+    padding: 0 calc(6 * var(--s)) calc(8 * var(--s)) calc(38 * var(--s));
+    white-space: nowrap;
+    position: relative;
+    box-shadow: none;
+  }
+  .tool-bar #btn-manual-arrange::before {
+    content: '';
+    position: absolute;
+    left: calc(14 * var(--s));
+    top: 50%;
+    transform: translateY(-50%);
+    width: calc(22 * var(--s));
+    height: calc(31 * var(--s));
+    background: url('../assets/components/btn-icon-sort.png') center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  /* 出牌后的统一牌型效果: the 顺子 art from 「牌型动画规范」, placed at the
+     spec's centre-of-table position (2060:32981, rel 519,258 on 1624x750).
+     Pure overlay: no played card is added, removed or hidden. */
+  #play-fx {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: calc(465 * var(--s));
+    height: calc(183 * var(--s));
+    transform: translate(-50%, -50%) scale(0.86);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 7;
+    display: block;
+    background: url('../assets/components/fx/fx-straight-default.png') center / contain no-repeat;
+    filter: drop-shadow(0 calc(4 * var(--s)) calc(10 * var(--s)) rgba(0, 0, 0, 0.45));
+  }
+  #play-fx.show { animation: playFxPop 1600ms ease-out forwards; }
+  @keyframes playFxPop {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.72); }
+    14%  { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+    26%  { transform: translate(-50%, -50%) scale(1); }
+    76%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+  }
+
+  /* 旧的「icon_牌型动画」小徽章 + 组下方标签已废弃；牌型标识改为 315:3360
+     的竖排底板，直接叠在牌组最后一张牌上，牌墙不再需要为标签抬高。 */
+
+  /* ===== 弹窗 / 开局技能选择界面：Figma「界面/弹窗」35:11644 =====
+     干净底板 2238:6715、装饰光斑 2238:6716、顶部条 2238:6796、
+     标题装饰 2173:1817/1819、关闭 2238:6767、全屏 bg_窄屏 188:4593。
+     标题/正文/选项文字全部仍是实时 DOM，不用烘焙文字的整组件。 */
+  :root {
+    --font-popup-title: "FZZhengHeiS-EB-GB", "MF FangHei", "FZLanTingHeiS-EB-GB", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-popup-text: "FZLanTingHeiS-DB1-GBK", "FZLanTingHei-DB-GBK", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .skill-pick-screen {
+    background: url('../assets/components/popups/popup-fullbg.png') center / cover no-repeat, #1d2f66;
+  }
+  .skill-modal-card, .skill-pick-panel, .skill-confirm-box {
+    position: relative;
+    background-color: transparent;
+    background-image:
+      url('../assets/components/popups/popup-titlebar.png'),
+      url('../assets/components/popups/popup-deco.png'),
+      url('../assets/components/popups/popup-plate.png');
+    background-size: 100% auto, 100% 100%, 100% 100%;
+    background-position: top center, center, center;
+    background-repeat: no-repeat;
+    border: 0;
+    border-radius: calc(10 * var(--s));
+    box-shadow: 0 calc(18 * var(--s)) calc(48 * var(--s)) rgba(6, 20, 50, 0.45);
+    color: #1b3a6b;
+    font-family: var(--font-popup-text);
+  }
+  .skill-modal-card {
+    width: calc(844 * var(--s)); max-width: 92vw; min-width: 0;
+    max-height: calc(600 * var(--s)); overflow-y: auto;
+    padding: calc(84 * var(--s)) calc(40 * var(--s)) calc(30 * var(--s));
+  }
+  .skill-pick-panel {
+    width: calc(1080 * var(--s)); max-width: 96vw;
+    padding: calc(84 * var(--s)) calc(40 * var(--s)) calc(30 * var(--s));
+  }
+  .skill-confirm-box { padding: calc(72 * var(--s)) calc(30 * var(--s)) calc(26 * var(--s)); }
+  .skill-modal-title, .skill-pick-panel h2 {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: calc(10 * var(--s));
+    margin: 0 0 calc(12 * var(--s));
+    font-family: var(--font-popup-title);
+    font-weight: 500;
+    font-size: calc(30 * var(--s));
+    letter-spacing: calc(4 * var(--s));
+    color: #234a86;
+    text-shadow: 0 calc(1 * var(--s)) 0 rgba(255, 255, 255, 0.85);
+  }
+  .skill-modal-title::before, .skill-pick-panel h2::before {
+    content: ''; display: block;
+    width: calc(48 * var(--s)); height: calc(47 * var(--s));
+    background: url('../assets/components/popups/popup-deco-left.png') center / contain no-repeat;
+  }
+  .skill-modal-title::after, .skill-pick-panel h2::after {
+    content: ''; display: block;
+    width: calc(20 * var(--s)); height: calc(23 * var(--s));
+    background: url('../assets/components/popups/popup-deco-right.png') center / contain no-repeat;
+  }
+  #btn-skill-desc-close {
+    position: absolute; top: calc(12 * var(--s)); right: calc(12 * var(--s));
+    width: calc(35 * var(--s)); height: calc(35 * var(--s)); padding: 0;
+    background: url('../assets/components/popups/popup-close.png') center / contain no-repeat;
+    border: 0; box-shadow: none; color: transparent; font-size: 0; text-shadow: none;
+  }
+  .skill-pick-sub, .skill-pick-status { color: #2c4f86; opacity: 1; font-family: var(--font-popup-text); }
+  .skill-pick-timer {
+    background: radial-gradient(circle at 40% 35%, #ffffff, #cfe4ff 70%, #7aa7e6);
+    border: 2px solid #4a7fd0; color: #1b3a6b;
+  }
+  .skill-offer-card {
+    background: linear-gradient(180deg, rgba(255,255,255,.94), rgba(206,228,255,.94));
+    border: 1px solid rgba(70,120,200,.5);
+    border-radius: calc(10 * var(--s));
+    color: #1b3a6b;
+    font-family: var(--font-popup-text);
+    box-shadow: 0 calc(4 * var(--s)) calc(12 * var(--s)) rgba(30,70,140,.18);
+  }
+  .skill-offer-card:hover { border-color: #3f7fd8; box-shadow: 0 calc(8 * var(--s)) calc(20 * var(--s)) rgba(30,70,140,.28); }
+  .skill-offer-card.selected { border-color: #2f6fd0; box-shadow: 0 0 0 2px rgba(47,111,208,.45); }
+  .skill-offer-card .gname { font-family: var(--font-popup-title); color: #234a86; }
+  .skill-offer-card .sk-line { color: #253f6b; }
+  .skill-offer-card .sk-line strong { color: #1d63b8; }
+
+  /* 技能选择界面放大：标题 / 两张卡 / 卡片文字同步放大，内容尽量占面板 80% */
+  .skill-pick-panel {
+    width: calc(1180 * var(--s)); max-width: 96vw;
+    min-height: calc(620 * var(--s));
+    padding: calc(66 * var(--s)) calc(46 * var(--s)) calc(38 * var(--s));
+  }
+  .skill-pick-panel h2 {
+    font-size: calc(48 * var(--s));
+    gap: calc(14 * var(--s));
+    margin-bottom: calc(18 * var(--s));
+  }
+  .skill-pick-panel h2::before { width: calc(66 * var(--s)); height: calc(65 * var(--s)); }
+  .skill-pick-panel h2::after { width: calc(30 * var(--s)); height: calc(34 * var(--s)); }
+  /* 标题移到弹窗最顶部（像 Figma「一级弹窗」的「选择玩法」），
+     并用稿里的方正正大黑 FZZhengHeiS-EB-GB 粗黑体艺术字效果；
+     本机未装该字体时回退等线/微软雅黑粗体 + 白描边。 */
+  .skill-pick-panel h2 {
+    position: absolute;
+    top: calc(2 * var(--s)); left: 50%;
+    transform: translateX(-50%);
+    margin: 0; z-index: 2;
+    font-family: "FZZhengHeiS-EB-GB", "DengXian", "Microsoft YaHei", "SimHei", sans-serif;
+    font-size: calc(52 * var(--s));
+    font-weight: 700;
+    letter-spacing: calc(6 * var(--s));
+    color: #1d3b78;
+    -webkit-text-stroke: calc(1 * var(--s)) rgba(255,255,255,.92);
+    text-shadow: 0 calc(2 * var(--s)) 0 #fff, 0 calc(4 * var(--s)) calc(6 * var(--s)) rgba(30,60,130,.35);
+  }
+  .skill-modal-title {
+    font-family: "FZZhengHeiS-EB-GB", "DengXian", "Microsoft YaHei", "SimHei", sans-serif;
+    font-weight: 700;
+    -webkit-text-stroke: calc(1 * var(--s)) rgba(255,255,255,.85);
+    text-shadow: 0 calc(1 * var(--s)) 0 rgba(255,255,255,.9), 0 calc(3 * var(--s)) calc(5 * var(--s)) rgba(30,60,130,.3);
+  }
+  .skill-pick-sub { font-size: calc(20 * var(--s)); }
+  .skill-pick-timer {
+    width: calc(74 * var(--s)); height: calc(74 * var(--s));
+    font-size: calc(34 * var(--s)); margin: calc(18 * var(--s)) auto;
+  }
+  .skill-offer-row { gap: calc(20 * var(--s)); margin-top: calc(18 * var(--s)); }
+  .skill-offer-card {
+    width: calc(460 * var(--s)); min-height: calc(250 * var(--s));
+    padding: calc(24 * var(--s));
+    font-size: calc(20 * var(--s));
+  }
+  .skill-offer-card .gname { font-size: calc(32 * var(--s)); margin-bottom: calc(14 * var(--s)); }
+  .skill-offer-card .sk-line {
+    font-size: calc(20 * var(--s)); line-height: 1.6; margin-bottom: calc(10 * var(--s));
+  }
+  .skill-pick-status { font-size: calc(20 * var(--s)); margin-top: calc(22 * var(--s)); }
+
+  /* 技能查看 / 本局技能组弹窗：标题上移放大、正文放大、不显示右侧滚动条 */
+  .skill-modal-card {
+    width: calc(980 * var(--s));
+    max-height: calc(640 * var(--s));
+    padding: calc(58 * var(--s)) calc(46 * var(--s)) calc(34 * var(--s));
+    overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .skill-modal-card::-webkit-scrollbar { display: none; }
+  .skill-modal-title { font-size: calc(42 * var(--s)); margin-bottom: calc(16 * var(--s)); }
+  .skill-modal-title::before { width: calc(62 * var(--s)); height: calc(60 * var(--s)); }
+  .skill-modal-title::after { width: calc(26 * var(--s)); height: calc(30 * var(--s)); }
+  .skill-modal-body { font-size: calc(22 * var(--s)); line-height: 1.7; }
+  .skill-modal-meta { font-size: calc(19 * var(--s)); }
+  .skill-overview-group { padding: calc(14 * var(--s)) 0; }
+  .skill-overview-group h3 { font-size: calc(26 * var(--s)); margin-bottom: calc(10 * var(--s)); }
+  .skill-overview-group p {
+    font-size: calc(20 * var(--s)); line-height: 1.6;
+    margin: calc(10 * var(--s)) 0 calc(6 * var(--s));
+  }
+  .skill-overview-art {
+    width: calc(64 * var(--s)); height: calc(64 * var(--s));
+    margin: calc(2 * var(--s)) calc(14 * var(--s)) calc(2 * var(--s)) 0;
+  }
+  .skill-overview-meta { font-size: calc(17 * var(--s)); }
+  .skill-modal-body { color: #20395f; font-family: var(--font-popup-text); }
+  .skill-modal-meta, .skill-overview-meta { color: #1d63b8; }
+  .skill-overview-group { border-bottom-color: rgba(60,110,190,.28); }
+  .skill-overview-group h3 { color: #234a86; font-family: var(--font-popup-title); }
+  .skill-confirm-title { color: #234a86; font-family: var(--font-popup-title); text-shadow: none; }
+  .skill-confirm-body .opt-chip, .skill-confirm-body .seat-chip {
+    background: rgba(255,255,255,.78); border-color: rgba(70,120,200,.45); color: #1b3a6b;
+  }
+  .skill-confirm-body .opt-chip.selected, .skill-confirm-body .card.selected {
+    outline-color: #2f6fd0; background: rgba(80,140,220,.25);
+  }
+  .skill-confirm-body .seat-chip.selected { border-color: #2f6fd0; background: rgba(80,140,220,.25); }
+
+  /* ===== 约战广场 / 外部加入房间（参考「约战广场」交互稿）=====
+     3 列房间卡片网格、浅紫蓝渐变背景、深蓝顶栏、左侧水平模式页签；
+     顶部昵称/创建房间/房间号/加入房间一行保持原位，按钮换 Figma 胶囊素材。 */
+  .lobby { background: linear-gradient(160deg, #cdd7f3 0%, #e9e3f7 48%, #d9edfb 100%); }
+  .lobby-logo { display: none; } /* 参考稿顶栏只有返回箭头 + 约战广场标题，不放 wordmark */
+  .lobby-header {
+    padding: calc(10 * var(--s)) calc(26 * var(--s));
+    background: linear-gradient(180deg, #2c3f88, #4058ac);
+    border-bottom: 0;
+  }
+  .lobby-header-left { display: flex; align-items: center; gap: calc(12 * var(--s)); }
+  .lobby-back {
+    width: calc(18 * var(--s)); height: calc(18 * var(--s));
+    border-left: calc(4 * var(--s)) solid #fff;
+    border-bottom: calc(4 * var(--s)) solid #fff;
+    transform: rotate(45deg);
+    opacity: 0.9; flex-shrink: 0;
+  }
+  .lobby-header h1 {
+    font-family: var(--font-popup-title); font-size: calc(34 * var(--s));
+    color: #fff; letter-spacing: calc(2 * var(--s));
+  }
+  .lobby-header .sub { font-size: calc(16 * var(--s)); color: rgba(255,255,255,.8); margin-left: 0; }
+  .lobby-detail {
+    border: 0; border-radius: calc(20 * var(--s));
+    background: rgba(255,255,255,.18); color: #fff;
+    font: 400 calc(17 * var(--s)) var(--font-popup-text);
+    padding: calc(4 * var(--s)) calc(16 * var(--s));
+    cursor: default;
+  }
+  .lobby-detail::before {
+    content: 'i'; display: inline-block; margin-right: calc(6 * var(--s));
+    width: calc(18 * var(--s)); height: calc(18 * var(--s)); line-height: calc(18 * var(--s));
+    border-radius: 50%; background: #fff; color: #2c3f88;
+    font-weight: 700; text-align: center;
+  }
+  #btn-random-join { background: rgba(20,32,70,.55); border: 0; color: #fff; }
+  .lobby-side {
+    width: calc(116 * var(--s));
+    background: linear-gradient(180deg, rgba(146,168,226,.85), rgba(196,210,242,.6));
+    padding-top: calc(16 * var(--s)); gap: calc(6 * var(--s));
+  }
+  .lobby-tab {
+    writing-mode: horizontal-tb; text-orientation: mixed;
+    height: calc(78 * var(--s)); padding: 0;
+    font: 500 calc(26 * var(--s)) var(--font-popup-title);
+    letter-spacing: calc(4 * var(--s)); color: #2b3f86;
+    border-radius: calc(6 * var(--s));
+  }
+  .lobby-tab.active { background: rgba(255,255,255,.95); color: #1c3f8f; box-shadow: 0 calc(2 * var(--s)) calc(8 * var(--s)) rgba(30,60,130,.2); }
+  .lobby-tab.active::before { width: calc(4 * var(--s)); background: #4a86d8; }
+  .lobby-main { padding: calc(20 * var(--s)) calc(26 * var(--s)); gap: calc(18 * var(--s)); }
+  .lobby-toolbar { gap: calc(14 * var(--s)); }
+  .lobby-toolbar input {
+    width: calc(210 * var(--s)); height: calc(56 * var(--s));
+    border-radius: calc(28 * var(--s)); padding: 0 calc(24 * var(--s));
+    font: 400 calc(22 * var(--s)) var(--font-popup-text);
+    background: #fff; color: #333;
+    box-shadow: inset 0 calc(2 * var(--s)) calc(4 * var(--s)) rgba(0,0,0,.08);
+  }
+  #btn-create, #btn-join {
+    width: calc(196 * var(--s)); height: calc(60 * var(--s));
+    padding: 0; border: 0; border-radius: calc(30 * var(--s));
+    background: url('../assets/btn-yellow.png') center / 100% 100% no-repeat;
+    color: #6b3a00; font: 700 calc(24 * var(--s)) var(--font-popup-text);
+    box-shadow: none; text-shadow: 0 calc(1 * var(--s)) 0 rgba(255,255,255,.5);
+  }
+  #btn-join {
+    background-image: url('../assets/btn-blue.png'); color: #fff;
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
+  }
+  .room-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: calc(16 * var(--s)); align-content: start;
+  }
+  .room-card {
+    background: #f7f9ff;
+    border: calc(1 * var(--s)) solid rgba(90,130,200,.55);
+    border-radius: calc(6 * var(--s));
+    box-shadow: 0 calc(3 * var(--s)) calc(8 * var(--s)) rgba(40,70,140,.18);
+  }
+  .room-card-head {
+    gap: calc(8 * var(--s)); padding: calc(6 * var(--s)) calc(10 * var(--s));
+    background: linear-gradient(90deg, #4a86d8, #74a8ea);
+    font: 400 calc(17 * var(--s)) var(--font-popup-text);
+  }
+  .room-card-title { font-weight: 700; white-space: nowrap; }
+  .room-card-detail {
+    margin-left: auto; border: 0; border-radius: calc(3 * var(--s));
+    background: #20304b; color: #fff;
+    font: 400 calc(14 * var(--s)) var(--font-popup-text);
+    padding: calc(2 * var(--s)) calc(9 * var(--s)); cursor: default;
+  }
+  .room-card-count { font-size: calc(15 * var(--s)); white-space: nowrap; }
+  .room-card-body { gap: calc(10 * var(--s)); padding: calc(10 * var(--s)); }
+  .room-avatar {
+    width: calc(64 * var(--s)); height: calc(64 * var(--s));
+    border-radius: calc(6 * var(--s)); border: calc(2 * var(--s)) solid #d8b45a;
+    background: none; padding: 0; overflow: hidden; flex-shrink: 0;
+  }
+  .room-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .room-card-info .host { font-size: calc(18 * var(--s)); font-weight: 700; }
+  .room-card-info .rid { font-size: calc(15 * var(--s)); color: #4a5a78; margin-top: calc(4 * var(--s)); }
+  .room-join {
+    width: calc(96 * var(--s)); height: calc(46 * var(--s));
+    padding: 0; flex-shrink: 0; border: 0; border-radius: calc(23 * var(--s));
+    background: url('../assets/btn-yellow.png') center / 100% 100% no-repeat;
+    color: #6b3a00; font: 700 calc(19 * var(--s)) var(--font-popup-text);
+    box-shadow: none;
   }
 }
