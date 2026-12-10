@@ -110,15 +110,26 @@ function withDocument(fn) {
 function viewState(){let s=base();s.skills.chosen=['G06','G01','G02','G09'];s=materializeInstances(s);s.skills.instances[1].skills[1].usesLeft=0;return publicState(s,0);}
 for(const seat of [1,2,3])test('can inspect complete public group of seat '+seat+' including an exhausted skill',()=>withDocument(nodes=>{
   const s=viewState(),before=clone(s),inst=s.skills.instances[seat];showSkillDesc(s,seat,inst.skills.at(-1).id);
-  assert.equal(nodes.get('#skill-desc-title').textContent,inst.groupName);
-  assert.equal(nodes.get('#skill-desc-body').textContent,inst.skills.map(sk=>sk.text).join('\n\n'));
+  assert.ok(nodes.get('#skill-desc-title').textContent.includes(inst.groupName));
+  const items=nodes.get('#skill-desc-body').children;assert.equal(items.length,inst.skills.length);
+  for(let i=0;i<items.length;i++){
+    const info=items[i].children[1];
+    assert.equal(info.children[0].textContent,inst.skills[i].text);
+    assert.match(info.children[1].textContent,/剩余/);
+  }
+  assert.equal(nodes.get('#skill-desc-meta').textContent,''); // 次数不再挤成一行
   assert.deepEqual(s,before);assert.ok(s.hands[seat].every(c=>c.hidden));
 }));
 test('overview includes all four names, relations, original texts and remaining uses',()=>withDocument(nodes=>{
   const s=viewState();showAllSkillGroups(s);const sections=nodes.get('#skill-desc-body').children;assert.equal(sections.length,4);
   for(let seat=0;seat<4;seat++) {
     assert.ok(sections[seat].children[0].textContent.includes(s.skills.instances[seat].groupName));
-    for(const sk of s.skills.instances[seat].skills)assert.ok(sections[seat].children.some(n=>n.textContent===sk.text));
+    const items=sections[seat].children.slice(1),skills=s.skills.instances[seat].skills;
+    assert.equal(items.length,skills.length);
+    for(let i=0;i<skills.length;i++){
+      assert.equal(items[i].children[1].children[0].textContent,skills[i].text);
+      assert.match(items[i].children[1].children[1].textContent,/剩余/);
+    }
   }
   assert.ok(sections[1].children[0].textContent.includes('对手'));assert.ok(sections[2].children[0].textContent.includes('队友'));
 }));
@@ -130,7 +141,9 @@ test('opponent icons are inspect-only and exhausted buttons remain clickable',()
 test('used active icon loses ready highlight but remains inspectable and shows the per-turn limit',()=>withDocument((nodes,make)=>{
   const s=activate(base()),host=make();renderSkillIcons(host,s,0,{}, {compact:false});
   const btn=host.children[0];assert.ok(btn.classList.contains('turn-used'));assert.equal(btn.classList.contains('ready'),false);assert.ok(btn.title.includes('本回合已使用'));
-  showSkillDesc(s,0,'G06a');assert.ok(nodes.get('#skill-desc-meta').textContent.includes('每回合限1次'));
+  showSkillDesc(s,0,'G06a');
+  const items=nodes.get('#skill-desc-body').children;
+  assert.ok(items.some(it=>it.children[1].children[1].textContent.includes('每回合限1次')));
 }));
 test('small-screen-safe overview button is present and bound independently of skill activation',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8'),main=readFileSync(new URL('../js/main.js',import.meta.url),'utf8');
@@ -144,7 +157,10 @@ test('G07 cede-lead is once per hand, and does not recover when a later turn beg
   s=startMatch(s);s.skills.chosen=['G07','G01','G02','G03'];s=finishSkillPickAndDeal(s);assert.equal(active(s).usesLeft,1);
 });
 test('G07 once-per-hand original description and remaining counter agree',()=>withDocument(nodes=>{
-  const s=fixture('G07');showSkillDesc(s,0,'G07b');assert.ok(nodes.get('#skill-desc-body').textContent.endsWith('限1次'));assert.ok(nodes.get('#skill-desc-meta').textContent.includes('主动 · 剩余 1/1'));
+  const s=fixture('G07');showSkillDesc(s,0,'G07b');
+  const items=nodes.get('#skill-desc-body').children;
+  assert.ok(items.some(it=>it.children[1].children[0].textContent.endsWith('限1次')));
+  assert.ok(items.some(it=>it.children[1].children[1].textContent.includes('主动 · 剩余 1/1')));
 }));
 test('beginPlayTurn clears only the cards of the seat whose turn starts',()=>{
   const s=base();s.played[0]=cards('3');s.played[2]=cards('9');

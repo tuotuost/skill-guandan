@@ -398,35 +398,64 @@ function skillMeta(state, seat, sk) {
   const turn = sk.type === 'active' ? ' · 每回合限1次' + (state.currentSeat === seat && activeUsedThisTurn(state, seat) ? ' · 本回合已使用' : '') : '';
   return `${sk.type === 'active' ? '主动' : '被动'} · 剩余 ${uses}${turn}`;
 }
+/** 弹窗标题统一为「名字（关系） · 技能组N」，与查看技能组的设计稿一致。 */
+function skillDescHeading(state, seat, inst) {
+  const relation = seat === state.localSeat ? '自己' : teamOf(seat) === teamOf(state.localSeat) ? '队友' : '对手';
+  return `${seatName(state, seat)}（${relation}） · ${inst?.groupName || '尚未选择'}`;
+}
+
+/** 一条技能 = 圆形透明图标 + 原始描述 + 蓝色「主动/被动 · 剩余 x/y」。
+ *  条目高度随文字换行自适应，弹窗本身也按条目数量伸缩，不再固定一大片空白。 */
+function buildSkillDescItem(state, seat, sk, current) {
+  const item = document.createElement('div');
+  item.className = 'skill-desc-item' + (current ? ' current' : '');
+  const art = document.createElement('img');
+  art.className = 'skill-desc-art';
+  art.src = skillArtUrl(sk.id);
+  art.alt = '';
+  const info = document.createElement('div');
+  info.className = 'skill-desc-info';
+  const text = document.createElement('p');
+  text.className = 'skill-desc-text';
+  text.textContent = sk.text;
+  const meta = document.createElement('p');
+  meta.className = 'skill-desc-meta';
+  meta.textContent = skillMeta(state, seat, sk);
+  info.appendChild(text);
+  info.appendChild(meta);
+  item.appendChild(art);
+  item.appendChild(info);
+  return item;
+}
+
 /** Every seat exposes its chosen group; looking never dispatches a skill action. */
 export function showSkillDesc(state, seat, skillId) {
   const inst = state.skills?.instances?.[seat];
   if (!inst?.skills?.some(sk => sk.id === skillId)) return;
   const panel = $('#skill-desc-panel');
-  $('#skill-desc-title').textContent = inst.groupName;
-  $('#skill-desc-body').textContent = inst.skills.map(sk => sk.text).join('\n\n');
-  $('#skill-desc-meta').textContent = seatName(state, seat) + ' · ' + inst.skills.map(sk => skillMeta(state, seat, sk)).join('；');
+  $('#skill-desc-title').textContent = skillDescHeading(state, seat, inst);
+  const body = $('#skill-desc-body');
+  body.innerHTML = '';
+  body.className = 'skill-modal-body skill-desc-list';
+  for (const sk of inst.skills) body.appendChild(buildSkillDescItem(state, seat, sk, sk.id === skillId));
+  // 次数已随每条技能显示，不再把四家的次数挤成一行说明。
+  $('#skill-desc-meta').textContent = '';
   panel.classList.remove('hidden');
 }
 /** Always-visible entry also works on small screens where left/right seats are hidden. */
 export function showAllSkillGroups(state) {
   $('#skill-desc-title').textContent = '本局技能组';
-  const body = $('#skill-desc-body');body.innerHTML = '';
+  const body = $('#skill-desc-body');
+  body.innerHTML = '';
+  body.className = 'skill-modal-body skill-desc-list skill-desc-overview';
   for (let seat = 0; seat < 4; seat++) {
     const inst = state.skills?.instances?.[seat];
-    const section = document.createElement('section');section.className = 'skill-overview-group';
+    const section = document.createElement('section');
+    section.className = 'skill-desc-group';
     const title = document.createElement('h3');
-    const relation = seat === state.localSeat ? '自己' : teamOf(seat) === teamOf(state.localSeat) ? '队友' : '对手';
-    title.textContent = seatName(state, seat) + '（' + relation + '） · ' + (inst?.groupName || '尚未选择');
+    title.textContent = skillDescHeading(state, seat, inst);
     section.appendChild(title);
-    for (const sk of inst?.skills || []) {
-      const text = document.createElement('p');text.textContent = sk.text;
-      const art = document.createElement('img');
-      art.className = 'skill-overview-art';art.src = skillArtUrl(sk.id);art.alt = '';
-      text.appendChild(art); // 图标为空文本节点，p.textContent 仍是技能原文
-      section.appendChild(text);
-      const meta = document.createElement('div');meta.className = 'skill-overview-meta';meta.textContent = skillMeta(state, seat, sk);section.appendChild(meta);
-    }
+    for (const sk of inst?.skills || []) section.appendChild(buildSkillDescItem(state, seat, sk, false));
     body.appendChild(section);
   }
   $('#skill-desc-meta').textContent = '仅查看，不会发动技能；主动技能每回合限1次，原有每局次数上限不变。';
@@ -488,7 +517,7 @@ function renderSkillConfirm(state, ui) {
     }
     if (prompt.kind === 'opening_gift' || prompt.kind === 'cede_lead') {
       const row = document.createElement('div');
-      row.style.cssText = 'width:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px';
+      row.className = 'skill-confirm-seats';
       for (let i = 0; i < 4; i++) {
         if (i === state.localSeat) continue;
         if (state.finished?.[i]) continue;

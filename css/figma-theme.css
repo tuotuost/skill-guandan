@@ -1297,7 +1297,9 @@
      内容滚上来被裁在内容区内，不会进入顶部红框区域；滚动条不显示。 */
   .skill-modal-card {
     width: calc(980 * var(--s));
-    height: calc(640 * var(--s));
+    /* 自适应：条目少时弹窗跟着收缩，不留大片空白；内容超过上限才在内容区里滚动 */
+    height: auto;
+    min-height: calc(240 * var(--s));
     max-height: calc(640 * var(--s));
     padding: 0;
     display: flex; flex-direction: column;
@@ -1321,29 +1323,110 @@
   .skill-modal-title::after { width: calc(26 * var(--s)); height: calc(30 * var(--s)); }
   .skill-modal-body { font-size: calc(22 * var(--s)); line-height: 1.7; }
   .skill-modal-meta { font-size: calc(19 * var(--s)); }
-  .skill-overview-group { padding: calc(14 * var(--s)) 0; }
-  .skill-overview-group h3 { font-size: calc(26 * var(--s)); margin-bottom: calc(10 * var(--s)); }
-  .skill-overview-group p {
-    font-size: calc(20 * var(--s)); line-height: 1.6;
-    margin: calc(10 * var(--s)) 0 calc(6 * var(--s));
-  }
-  .skill-overview-art {
-    width: calc(64 * var(--s)); height: calc(64 * var(--s));
-    margin: calc(2 * var(--s)) calc(14 * var(--s)) calc(2 * var(--s)) 0;
-  }
-  .skill-overview-meta { font-size: calc(17 * var(--s)); }
   .skill-modal-body { color: #20395f; font-family: var(--font-popup-text); }
-  .skill-modal-meta, .skill-overview-meta { color: #1d63b8; }
-  .skill-overview-group { border-bottom-color: rgba(60,110,190,.28); }
-  .skill-overview-group h3 { color: #234a86; font-family: var(--font-popup-title); }
-  .skill-confirm-title { color: #234a86; font-family: var(--font-popup-title); text-shadow: none; }
+  .skill-modal-meta { color: #1d63b8; }
+
+  /* 查看技能组：每条技能「圆形图标 + 描述 + 蓝色剩余次数」，左对齐、随文字自适应 */
+  .skill-desc-list { white-space: normal; text-align: left; }
+  .skill-desc-item {
+    display: flex; align-items: center;
+    gap: calc(22 * var(--s));
+    padding: calc(13 * var(--s)) calc(8 * var(--s));
+    border-radius: calc(10 * var(--s));
+  }
+  .skill-desc-item.current { background: rgba(90, 150, 230, 0.16); }
+  .skill-desc-item + .skill-desc-item { border-top: calc(1 * var(--s)) solid rgba(60,110,190,.18); }
+  .skill-desc-art {
+    width: calc(84 * var(--s)); height: calc(84 * var(--s));
+    flex: 0 0 auto; object-fit: contain;
+  }
+  .skill-desc-info { flex: 1 1 auto; min-width: 0; }
+  .skill-desc-text {
+    margin: 0; font: 400 calc(22 * var(--s)) / 1.5 var(--font-popup-text);
+    color: #20395f;
+  }
+  .skill-desc-meta {
+    margin: calc(4 * var(--s)) 0 0;
+    font: 400 calc(19 * var(--s)) / 1.4 var(--font-popup-text);
+    color: #1d63b8;
+  }
+  .skill-desc-group { padding: calc(8 * var(--s)) 0 calc(14 * var(--s)); }
+  .skill-desc-group + .skill-desc-group { border-top: calc(1 * var(--s)) solid rgba(60,110,190,.28); }
+  .skill-desc-group h3 {
+    margin: 0 0 calc(6 * var(--s));
+    font-size: calc(26 * var(--s)); color: #234a86; font-family: var(--font-popup-title);
+  }
+  .skill-desc-overview .skill-desc-art { width: calc(68 * var(--s)); height: calc(68 * var(--s)); }
+  .skill-desc-overview .skill-desc-text { font-size: calc(20 * var(--s)); }
+  .skill-desc-overview .skill-desc-meta { font-size: calc(17 * var(--s)); }
+  /* 局内使用技能界面：标题贴顶并放大、座位按钮放大、底部操作区加高、
+     取消按钮换成蓝色的 btn-blue.png（原先白字在浅色底板上看不清）。 */
+  .skill-confirm-box {
+    min-width: calc(760 * var(--s)); width: max-content; max-width: 96vw;
+    padding: calc(76 * var(--s)) calc(30 * var(--s)) calc(30 * var(--s));
+    display: flex; flex-direction: column;
+  }
+  .skill-confirm-title {
+    position: absolute;
+    top: calc(4 * var(--s)); left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 60 * var(--s));
+    margin: 0; z-index: 2;
+    font-size: calc(36 * var(--s));
+    line-height: 1.3;
+    color: #234a86; font-family: var(--font-popup-title); text-shadow: none;
+    white-space: normal;
+  }
+  .skill-confirm-body { margin-bottom: calc(16 * var(--s)); }
   .skill-confirm-body .opt-chip, .skill-confirm-body .seat-chip {
     background: rgba(255,255,255,.78); border-color: rgba(70,120,200,.45); color: #1b3a6b;
+    font-family: var(--font-popup-text);
+  }
+  .skill-confirm-body .opt-chip {
+    min-height: calc(56 * var(--s)); padding: 0 calc(22 * var(--s));
+    font-size: calc(24 * var(--s)); border-radius: calc(10 * var(--s));
+  }
+  .skill-confirm-seats {
+    width: 100%; display: flex; justify-content: center; flex-wrap: wrap;
+    gap: calc(18 * var(--s)); margin-top: calc(14 * var(--s));
+  }
+  .skill-confirm-body .seat-chip {
+    min-width: calc(140 * var(--s)); min-height: calc(56 * var(--s));
+    padding: 0 calc(20 * var(--s));
+    font-size: calc(24 * var(--s)); border-radius: calc(10 * var(--s));
+    display: inline-flex; align-items: center; justify-content: center;
   }
   .skill-confirm-body .opt-chip.selected, .skill-confirm-body .card.selected {
     outline-color: #2f6fd0; background: rgba(80,140,220,.25);
   }
   .skill-confirm-body .seat-chip.selected { border-color: #2f6fd0; background: rgba(80,140,220,.25); }
+  .skill-confirm-actions {
+    flex: 0 0 auto;
+    min-height: calc(96 * var(--s));
+    gap: calc(24 * var(--s));
+    padding-top: calc(10 * var(--s));
+    border-top: calc(1 * var(--s)) solid rgba(70,120,200,.22);
+  }
+  .skill-confirm-actions .btn-lg {
+    width: calc(196 * var(--s)); height: calc(72 * var(--s));
+    padding: 0; border: 0; border-radius: calc(36 * var(--s));
+    font: 700 calc(26 * var(--s)) var(--font-popup-text);
+    letter-spacing: calc(3 * var(--s));
+    box-shadow: 0 calc(3 * var(--s)) calc(8 * var(--s)) rgba(20,50,110,.25);
+  }
+  #btn-skill-cancel {
+    background: url('../assets/btn-blue.png') center / 100% 100% no-repeat;
+    color: #fff; text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
+  }
+  #btn-skill-ok {
+    background: url('../assets/btn-yellow.png') center / 100% 100% no-repeat;
+    color: #6b3a00; text-shadow: 0 calc(1 * var(--s)) 0 rgba(255,255,255,.5);
+  }
+  .skill-confirm-timer {
+    width: calc(72 * var(--s)); height: calc(72 * var(--s));
+    flex: 0 0 auto; font-size: calc(28 * var(--s));
+    border-width: calc(2 * var(--s));
+  }
 
   /* ===== 约战广场 / 外部加入房间（参考「约战广场」交互稿）=====
      3 列房间卡片网格、浅紫蓝渐变背景、深蓝顶栏、左侧水平模式页签；

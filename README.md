@@ -159,9 +159,14 @@ npm run test:timing:lan
 - 字体按稿 `FZZhengHeiS-EB-GB`（方正正大黑简体）声明；**Figma 不提供字体文件、本机也未安装**，回退 `--font-popup-title` 里的系统字体。曾试过 `font-weight:700` + 白描边的粗黑体艺术字，用户不满意已**换回**原来的弹窗标题样式（字重 500、无描边）；金色梅花/星装饰保留（来自 `2173:1817/1819`），文字仍是实时 DOM，不用烘焙文字的 `popup-title.png` 整组件。若提供对应 TTF/OTF，可直接 `@font-face` 精确接上。
 
 ### 技能查看 / 本局技能组弹窗
-- **顶部红框区固定**：`.skill-modal-card` 是固定 980×640 的 flex 列容器（`overflow:hidden`），标题（42px，贴顶 `margin-top:2*s`）与右上角关闭按钮都不随内容滚动；下面 `.skill-modal-scroll` 才是内容区（`flex:1; min-height:0; overflow-y:auto`），内容滚上来被裁在内容区内，不会进入顶部标题区。
+- **顶部红框区固定 + 弹窗高度自适应**：`.skill-modal-card` 是 980px 宽、`height:auto` / `min-height:240*s` / `max-height:640*s` 的 flex 列容器（`overflow:hidden`），条目少时跟着收缩不留空白（单技能 240px、双技能约 349px），四家总览才到 640px 上限；标题（42px，贴顶 `margin-top:2*s`）与右上角关闭按钮都不随内容滚动；下面 `.skill-modal-scroll` 才是内容区（`flex:1; min-height:0; overflow-y:auto`），内容滚上来被裁在内容区内，不会进入顶部标题区。
 - 不显示滚动条（`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`），内容仍可滚动。
-- 正文「文字放大放大」：`.skill-modal-body` 22px、`.skill-modal-meta` 19px、总览组名 26px、描述 20px、剩余次数 17px、技能小图标 64px。
+- **逐条排版（参考技能组信息稿）**：`showSkillDesc()` / `showAllSkillGroups()` 共用一个 `buildSkillDescItem()`，每条技能是「圆形透明徽章 84px + 原始描述 22px + 蓝色 `主动/被动 · 剩余 x/y` 19px」的 `.skill-desc-item`，被点击的技能有淡蓝高亮；标题统一为 `名字（自己/队友/对手） · 技能组N`，次数不再挤成一行说明。总览沿用同一套条目（图标 68px、描述 20px、次数 17px），按四家 `.skill-desc-group` 分组。
+
+### 局内技能使用界面（参考「技能组7」交互稿）
+- `.skill-confirm-title` 绝对定位贴弹窗最顶部并放大到 36px（蓝 `#234a86`），与标题条独立，不占用内容流。
+- 座位按钮 `.seat-chip` 放大到 **140×56**、字 24px，`.skill-confirm-seats` 行间距 18px；`renderSkillConfirm()` 里原来的内联样式换成这个 class。
+- 底部 `.skill-confirm-actions` 加高到 **96px** 并加淡蓝分隔线；取消 / 确定按钮统一 196×72、26px 字，**取消换成蓝色 `btn-blue.png`**（原先 `.btn-ghost` 白字在浅色底板上看不清），确定仍是 `btn-yellow.png`，中间倒计时放大到 72px。
 
 ### 约战广场与技能选择界面（参考交互稿）
 - **技能选择界面放大**：标题 52px 贴弹窗最顶部（含金色梅花/星装饰）、两张技能卡各 **534×320**（加 20px 间距正好占满 1180px 面板的内容宽，即红框区域）、卡内组名 38px / 描述 24px、副标题 20px、倒计时 74px、状态 20px；面板 1180×620 以上，解决「目前看不太清」。
@@ -191,4 +196,4 @@ npm run test:timing:lan
 - 次数底板 `sk-uses.png` 由代码生成（同风格金环 + 深红圆盘 + 中心留空），数字与「∞」仍是实时 DOM 文字。
 - `sk-uses.png` 作为 `.badge` 背景图；**数字与「∞」仍是实时 DOM 文字**，不把可配置文字烘焙进图片。
 - 图标本体不画底色/描边/投影：`figma-theme.css` 里按钮为 `background:transparent` / `border:0` / `box-shadow:none`，避免方形白底；`ready` 状态改用外发光环。
-- 「本局技能组」总览弹窗每个技能条目也显示 44×44 小徽章（`.skill-overview-art`），文字仍是原文。
+- 「本局技能组」总览弹窗复用同一套 `.skill-desc-item`，每条显示 68px 徽章（`.skill-desc-art`），描述与剩余次数都是实时 DOM 文字。

@@ -98,8 +98,15 @@ test('UI renders exactly two group cards and the unchanged original description'
     const cards=nodes.get('#skill-offer-row').children;assert.equal(cards.length,2);
     for(let i=0;i<2;i++)for(const sk of getGroup(s.skills.offered[0][i]).skills)assert.ok(cards[i].innerHTML.includes(escapeHtml(sk.text)));
     s=base();showSkillDesc(s,0,'G01b');
-    assert.equal(nodes.get('#skill-desc-title').textContent,'技能组1');
-    assert.equal(nodes.get('#skill-desc-body').textContent,getGroup('G01').skills.map(sk=>sk.text).join('\n\n'));
+    // 查看面板改成「图标 + 原文描述 + 剩余次数」的逐条自适应排版
+    assert.match(nodes.get('#skill-desc-title').textContent,/人机1（自己） · 技能组1/);
+    const items=nodes.get('#skill-desc-body').children;
+    assert.equal(items.length,getGroup('G01').skills.length);
+    for(let i=0;i<items.length;i++){
+      const info=items[i].children[1];
+      assert.equal(info.children[0].textContent,getGroup('G01').skills[i].text);
+      assert.match(info.children[1].textContent,/剩余/);
+    }
   } finally {globalThis.document=old;}
 });
 test('G01 earns only five points from passing, cap five and never from a play', () => {

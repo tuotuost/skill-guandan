@@ -675,7 +675,7 @@ test('13 个技能各有透明圆形徽章，次数角标同风格且数字保�
   assert.match(ui, /<img class="skill-art" src="\$\{escapeHtml\(skillArtUrl\(sk\.id\)\)\}"/);
   assert.doesNotMatch(ui, /btn\.style\.background = `radial-gradient/);
   assert.match(ui, /<span class="badge">\$\{usesText\}<\/span>/);
-  assert.match(ui, /art\.className = 'skill-overview-art';art\.src = skillArtUrl\(sk\.id\)/);
+  assert.match(ui, /art\.className = 'skill-desc-art';[\s\S]*?art\.src = skillArtUrl\(sk\.id\)/);
   assert.match(theme, /\.seat-skills \.skill-icon, \.my-skills \.skill-icon \{[\s\S]*?background: transparent;[\s\S]*?box-shadow: none;/);
   assert.match(theme, /\.skill-icon \.skill-art \{[\s\S]*?border-radius: 50%;/);
   assert.match(theme, /url\('\.\.\/assets\/components\/skills\/sk-uses\.png'\) center \/ 100% 100% no-repeat/);
@@ -787,9 +787,37 @@ test('技能查看与本局技能组弹窗：固定头部、独立滚动内容�
   assert.match(theme, /\.skill-modal-title::before \{ width: calc\(62 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-modal-body \{ font-size: calc\(22 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-modal-meta \{ font-size: calc\(19 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-overview-group h3 \{ font-size: calc\(26 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-overview-group p \{[\s\S]*?font-size: calc\(20 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-overview-art \{[\s\S]*?width: calc\(64 \* var\(--s\)\)/);
+  // 弹窗高度随条目数量自适应，不再固定 640 设计像素留一大片空白
+  assert.match(theme, /\.skill-modal-card \{[\s\S]*?height: auto;[\s\S]*?min-height: calc\(240 \* var\(--s\)\)[\s\S]*?max-height: calc\(640 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-desc-group h3 \{[\s\S]*?font-size: calc\(26 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-desc-overview \.skill-desc-text \{ font-size: calc\(20 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-desc-art \{[\s\S]*?width: calc\(84 \* var\(--s\)\)/);
+});
+
+test('查看技能组：逐条「图标 + 描述 + 剩余次数」自适应排版', () => {
+  const ui = read('js/ui.js');
+  const theme = read('css/figma-theme.css');
+  // 标题带名字与关系；每条技能单独成项，描述与次数都是实时 DOM 文本
+  assert.match(ui, /function skillDescHeading[\s\S]*?seatName\(state, seat\)[\s\S]*?inst\?\.groupName/);
+  assert.match(ui, /function buildSkillDescItem[\s\S]*?skillArtUrl\(sk\.id\)[\s\S]*?text\.textContent = sk\.text[\s\S]*?meta\.textContent = skillMeta\(state, seat, sk\)/);
+  assert.match(ui, /body\.className = 'skill-modal-body skill-desc-list'/);
+  assert.match(ui, /body\.appendChild\(buildSkillDescItem\(state, seat, sk, sk\.id === skillId\)\)/);
+  assert.match(ui, /\$\('#skill-desc-meta'\)\.textContent = ''/);
+  assert.match(theme, /\.skill-desc-item \{[\s\S]*?display: flex; align-items: center;[\s\S]*?gap: calc\(22 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-desc-text \{[\s\S]*?color: #20395f/);
+  assert.match(theme, /\.skill-desc-meta \{[\s\S]*?color: #1d63b8/);
+});
+
+test('局内技能使用界面：标题贴顶放大、座位按钮放大、操作区加高、取消用蓝色按钮', () => {
+  const theme = read('css/figma-theme.css');
+  const ui = read('js/ui.js');
+  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(4 \* var\(--s\)\); left: 50%;[\s\S]*?font-size: calc\(36 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-confirm-seats \{[\s\S]*?gap: calc\(18 \* var\(--s\)\)/);
+  assert.match(ui, /row\.className = 'skill-confirm-seats'/);
+  assert.match(theme, /\.skill-confirm-body \.seat-chip \{[\s\S]*?min-width: calc\(140 \* var\(--s\)\); min-height: calc\(56 \* var\(--s\)\)[\s\S]*?font-size: calc\(24 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-confirm-actions \{[\s\S]*?min-height: calc\(96 \* var\(--s\)\)/);
+  assert.match(theme, /#btn-skill-cancel \{[\s\S]*?url\('\.\.\/assets\/btn-blue\.png'\)[\s\S]*?color: #fff/);
+  assert.match(theme, /#btn-skill-ok \{[\s\S]*?url\('\.\.\/assets\/btn-yellow\.png'\)/);
 });
 
 test('技能选择标题贴弹窗最顶部，粗黑体描边艺术字已换回', () => {
