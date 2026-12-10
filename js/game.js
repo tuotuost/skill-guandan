@@ -297,11 +297,17 @@ function finishTitle(n) {
   return ['', '头游', '二游', '三游', '末游'][n] || '';
 }
 
-/** 掼蛋名次分：头游3 / 二游2 / 三游1 / 末游0，下一把开始前累加到 scoresBySeat。 */
-export const RANK_SCORE = [3, 2, 1, 0];
+/** 掼蛋升级/积分：只有头游一方得分，双上(头游+二游)=3分、头游+三游=2分、
+ *  头游+末游=1分；同队两人得分相同，输方 0 分。下一把开始前累加到 scoresBySeat。 */
+export const RANK_SCORE = [3, 2, 1]; // 搭档名次（二游/三游/末游）对应的队伍得分
 export function rankScores(finishOrder) {
   const points = [0, 0, 0, 0];
-  (finishOrder || []).forEach((seat, i) => { if (seat != null) points[seat] = RANK_SCORE[i] ?? 0; });
+  const head = finishOrder?.[0];
+  if (head == null) return points;
+  const team = teamOf(head);
+  const partnerIdx = (finishOrder || []).findIndex((seat, i) => i > 0 && seat != null && teamOf(seat) === team);
+  const gain = partnerIdx === 1 ? 3 : partnerIdx === 2 ? 2 : 1;
+  for (let seat = 0; seat < 4; seat++) if (teamOf(seat) === team) points[seat] = gain;
   return points;
 }
 

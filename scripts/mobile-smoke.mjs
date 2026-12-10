@@ -461,7 +461,7 @@ test('四家头像组拆成干净素材 + 实时文字，房/首/剩X张/分数�
   assert.match(ui, /badge\.querySelector\('\.hud-remain-num'\)\.textContent = String\(count\)/);
   // 每人分数默认 0，按掼蛋名次计分，下一把开始前累加。
   assert.match(game, /scoresBySeat: \[0, 0, 0, 0\]/);
-  assert.match(game, /export const RANK_SCORE = \[3, 2, 1, 0\]/);
+  assert.match(game, /export const RANK_SCORE = \[3, 2, 1\]/); // 队伍计分：双上3/头三2/头末1，队友同分
   assert.match(game, /s\.pendingScores = rankScores\(settlement\.finishOrder\)/);
   assert.match(game, /s\.firstLead = s\.tributeState\?\.firstLead \?\? 0/);
 });
@@ -797,4 +797,26 @@ test('技能选择标题贴弹窗最顶部，粗黑体描边艺术字已换回',
   assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(2 \* var\(--s\)\); left: 50%;[\s\S]*?font-size: calc\(52 \* var\(--s\)\)/);
   assert.doesNotMatch(theme, /-webkit-text-stroke/);
   assert.doesNotMatch(theme, /"DengXian"/);
+});
+
+test('大厅顶栏居中/详情柔和色、队伍计分、结算胜负图与动态得分', () => {
+  const theme = read('css/figma-theme.css'), styles = read('css/styles.css');
+  const game = read('js/game.js'), ui = read('js/ui.js'), html = read('index.html');
+  assert.match(theme, /\.lobby-header-actions \{ align-items: center; align-self: stretch; \}/);
+  assert.match(theme, /\.room-card-detail \{[\s\S]*?background: rgba\(255,255,255,\.32\); color: #1c3f8f/);
+  // 只有头游一队得分：双上3 / 头三2 / 头末1，同队同分
+  assert.match(game, /export const RANK_SCORE = \[3, 2, 1\]/);
+  assert.match(game, /const gain = partnerIdx === 1 \? 3 : partnerIdx === 2 \? 2 : 1/);
+  assert.match(game, /for \(let seat = 0; seat < 4; seat\+\+\) if \(teamOf\(seat\) === team\) points\[seat\] = gain/);
+  // 结算：赢方胜利图、输方失败图，得分条用干净素材 + 实时文字
+  assert.match(html, /id="settle-results"/);
+  assert.match(ui, /const who = s\.winnerTeam === myTeam \? '我方' : '对方'/);
+  assert.match(ui, /score\.textContent = `\$\{who\}得\$\{gain\}分`/);
+  assert.match(ui, /card\.className = 'settle-result ' \+ \(win \? 'win' : 'lose'\)/);
+  assert.match(styles, /\.settle-result\.win \{ background-image: url\('\.\.\/assets\/components\/settle\/result-win\.png'\)/);
+  assert.match(styles, /\.settle-result\.lose \{ background-image: url\('\.\.\/assets\/components\/settle\/result-lose\.png'\)/);
+  assert.match(theme, /\.settle-result\.lose \.settle-score \{ bottom: 9%/);
+  for (const f of ['result-win.png', 'result-lose.png', 'score-bar-win.png', 'score-bar-lose.png']) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'assets/components/settle', f)), f);
+  }
 });

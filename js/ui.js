@@ -613,6 +613,31 @@ function renderSettlement(state) {
   rows += `<br>我方 ${displayLevel(lv.us)}　对方 ${displayLevel(lv.them)}`;
   if (s.matchOver) rows += `<br><strong>${escapeHtml(s.winnerLabel)} 胜利！</strong>`;
   $('#settle-rows').innerHTML = rows;
+
+  // Figma 结算 CANVAS 271:31858：赢方两人用「胜利」结果图、输方两人用「失败」结果图；
+  // 「X分」是本局赢方升级得分（双上3 / 头三2 / 头末1），实时文字不烘焙。
+  const host = $('#settle-results');
+  if (host) {
+    host.innerHTML = '';
+    const myTeam = teamOf(state.localSeat);
+    const who = s.winnerTeam === myTeam ? '我方' : '对方';
+    const gain = s.levelUp || 0;
+    for (let seat = 0; seat < 4; seat++) {
+      const win = teamOf(seat) === s.winnerTeam;
+      const card = document.createElement('div');
+      card.className = 'settle-result ' + (win ? 'win' : 'lose');
+      const art = document.createElement('div');
+      art.className = 'settle-result-art';
+      const score = document.createElement('div');
+      score.className = 'settle-score';
+      score.textContent = `${who}得${gain}分`;
+      const name = document.createElement('div');
+      name.className = 'settle-result-name';
+      name.textContent = seatName(state, seat);
+      card.append(art, score, name);
+      host.appendChild(card);
+    }
+  }
 }
 
 /**

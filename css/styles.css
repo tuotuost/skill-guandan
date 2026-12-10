@@ -642,6 +642,43 @@ html, body {
   gap: 10px;
   margin-top: 18px;
 }
+/* Figma 结算 CANVAS 271:31858：赢方胜利图 / 输方失败图，得分条上是实时文字 */
+.settle-results {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+.settle-result {
+  position: relative;
+  height: 150px;
+  border-radius: 10px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  overflow: hidden;
+}
+.settle-result.win { background-image: url('../assets/components/settle/result-win.png'); }
+.settle-result.lose { background-image: url('../assets/components/settle/result-lose.png'); }
+.settle-score {
+  position: absolute;
+  bottom: 3%; left: 50%; transform: translateX(-50%);
+  width: 62%; height: 32px;
+  display: grid; place-items: center;
+  background: url('../assets/components/settle/score-bar-win.png') center / 100% 100% no-repeat;
+  color: #e07a00;
+  font: 700 16px var(--font-popup-text);
+  white-space: nowrap;
+}
+.settle-result.lose .settle-score {
+  background-image: url('../assets/components/settle/score-bar-lose.png');
+  color: #2b6fd0;
+}
+.settle-result-name {
+  position: absolute; top: 6px; left: 10px;
+  color: #fff; font-size: 0.8rem;
+  text-shadow: 0 1px 3px rgba(0,0,0,.75);
+}
 
 .toast {
   position: fixed;

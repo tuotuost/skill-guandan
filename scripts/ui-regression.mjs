@@ -373,13 +373,15 @@ test('七种大牌型各用一套独立的牌型动画，小牌型不展示',()=
   assert.equal(new Set(Object.values(PLAY_FX_BY_COMBO)).size,7);
 });
 
-test('掼蛋名次分：头游3/二游2/三游1/末游0，下一把发牌前累加',()=>{
+test('掼蛋队伍计分：双上3/头三2/头末1，队友同分、输方0，下一把发牌前累加',()=>{
   const fresh=createInitialState({roomId:'score-test'});
   assert.deepEqual(fresh.scoresBySeat,[0,0,0,0]);
   assert.equal(fresh.pendingScores,null);
   assert.equal(fresh.firstLead,0);
-  assert.deepEqual(RANK_SCORE,[3,2,1,0]);
-  assert.deepEqual(rankScores([3,1,0,2]),[1,2,0,3]);
+  assert.deepEqual(RANK_SCORE,[3,2,1]);
+  assert.deepEqual(rankScores([0,2,1,3]),[3,0,3,0]); // 双上：头游0与队友2同队(二游)，各得3
+  assert.deepEqual(rankScores([0,3,2,1]),[2,0,2,0]); // 头游+三游=2，同队两人各2
+  assert.deepEqual(rankScores([0,1,3,2]),[1,0,1,0]); // 头游+末游=1，同队两人各1；输方两人都是0
   assert.deepEqual(rankScores([]),[0,0,0,0]);
   let s=base();
   s.scoresBySeat=[4,0,0,0];
