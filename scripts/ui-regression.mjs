@@ -329,6 +329,15 @@ test('一键理 keeps 自主理 groups and only auto-arranges the remaining card
   assert.ok(synced.some(g=>g.source==='manual' && g.cards.length===5));
   assert.deepEqual(flat(synced).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
 });
+test('一键理不会理出四连对/多连对，只出三连对 6 张',()=>{
+  const hand=cards('3','3','4','4','5','5','6','6');
+  const out=autoArrangeKeepingManual(defaultArrange(hand,'2'),hand,'2');
+  const consec=out.filter(g=>g.kind==='consec');
+  assert.ok(consec.length>0,'连续对子应能被理成连对');
+  assert.ok(consec.every(g=>g.cards.length===6),'连对组只能是三连对 6 张');
+  assert.ok(consec.every(g=>analyzeCombo(g.cards,'2')?.type===COMBO.CONSEC_PAIRS),'理出的连对必须是合法牌型');
+  assert.deepEqual(flat(out).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
+});
 test('恢复 ungroups just the selected arranged group, other groups stay put',()=>{
   const hand=arrangedHand(),straight=hand.slice(0,5);
   const groups=autoArrangeKeepingManual(

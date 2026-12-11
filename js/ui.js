@@ -135,7 +135,7 @@ export function renderRoomWait(state) {
 }
 
 export function renderSkillPick(state, ui) {
-  showScreen('skill-pick');
+  // 不再切全屏：牌桌常显，本函数只刷新浮层面板内容（见 main.js refresh 的 SKILL_PICK 分支）
   const row = $('#skill-offer-row');
   row.innerHTML = '';
   const seat = state.localSeat;

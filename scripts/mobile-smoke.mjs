@@ -706,7 +706,7 @@ test('技能查看弹窗与开局技能选择界面换成 Figma「界面/弹窗�
   }
   // 弹窗三层底板 + 全屏背景 + 关闭图标都来自 Figma 干净节点
   assert.match(theme, /\.skill-modal-card, \.skill-pick-panel, \.skill-confirm-box \{[\s\S]*?popup-titlebar\.png[\s\S]*?popup-deco\.png[\s\S]*?popup-plate\.png/);
-  assert.match(theme, /\.skill-pick-screen \{[\s\S]*?popup-fullbg\.png/);
+  assert.match(theme, /\.skill-pick-screen \{[\s\S]*?background: none;/);
   assert.match(theme, /#btn-skill-desc-close \{[\s\S]*?popup-close\.png/);
   assert.match(theme, /\.skill-modal-title::before, \.skill-pick-panel h2::before \{[\s\S]*?popup-deco-left\.png/);
   // Figma 稿字体名，标题/正文分开，未装字体时回退系统黑体
@@ -750,12 +750,12 @@ test('技能选择界面放大、约战广场三列房间卡片与图4工具栏�
   const theme = read('css/figma-theme.css');
   const html = read('index.html');
   const ui = read('js/ui.js');
-  // 图1 红字：标题/卡片/文字同步放大，内容尽量占面板 80%
-  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1180 \* var\(--s\)\)[\s\S]*?min-height: calc\(620 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?font-size: calc\(48 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(534 \* var\(--s\)\)[\s\S]*?min-height: calc\(320 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(38 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \.sk-line \{[\s\S]*?font-size: calc\(24 \* var\(--s\)\)/);
+  // 宽扁浮层：1240×286，卡片 586×170，文字同步缩小
+  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?font-size: calc\(40 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(586 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(26 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \.sk-line \{[\s\S]*?font-size: calc\(18 \* var\(--s\)\)/);
   // 图3：左侧模式页签含「技能」，卡片网格固定 3 列，标题栏/详情按钮
   assert.match(html, /<button class="lobby-tab active">技能<\/button>/);
   assert.match(html, /<button class="lobby-tab" disabled title="Demo 技能掼蛋">转蛋<\/button>/);
@@ -788,41 +788,26 @@ test('四家回合倒计时用小鸡计时器 UI 且位置落在参考稿标注�
   assert.match(ui, /seat === active && seat !== state\.localSeat/);
 });
 
-test('先发牌再选技能，选择页按住可查看自己手牌', () => {
+test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   const game = read('js/game.js'), main = read('js/main.js'), theme = read('css/figma-theme.css'), ui = read('js/ui.js');
   // 发牌拆成独立步骤：startMatch 先发牌再进技能选择，finishSkillPickAndDeal 不再发牌
   assert.match(game, /export function dealHandForMatch\(state\)/);
   assert.match(game, /export function startMatch[\s\S]*?let s = dealHandForMatch\(state\);[\s\S]*?s = beginSkillPick\(s\)/);
   assert.match(game, /export function finishSkillPickAndDeal[\s\S]*?return beginHandPlay\(s, \{ withTribute \}\);\s*\}/);
-  assert.match(html, /id="btn-hold-table"/);
   assert.match(html, /已发牌，四人都选完后开始对局/);
-  assert.match(theme, /\.skill-pick-peek \{[\s\S]*?btn-blue\.png/);
-  assert.match(theme, /#screen-table\.peek-only \{ pointer-events: none; \}/);
-  assert.match(main, /function setPeekTable\(on\)/);
-  assert.match(main, /else if \(ui\.peekTable \|\| ui\.skillPickIntro\) renderTable\(state, ui\);[\s\S]*?else renderSkillPick\(state, ui\)/);
-  assert.match(main, /hold\.addEventListener\('pointerdown'/);
-  assert.match(main, /window\.addEventListener\('pointerup', \(\) => setPeekTable\(false\)\)/);
-  assert.match(main, /if \(state\.phase !== PHASE\.SKILL_PICK && \(ui\.peekTable \|\| ui\.skillPickIntro\)\)/);
+  // 牌桌常显 + 选择浮层，理牌按钮不失效
+  assert.match(main, /renderTable\(state, ui\);[\s\S]{0,260}?syncArrangeButton\(\);[\s\S]{0,160}?renderSkillPick\(state, ui\);/);
+  assert.match(ui, /export function renderSkillPick\(state, ui\) \{[\s\S]{0,120}?不再切全屏/);
+  assert.doesNotMatch(ui, /export function renderSkillPick[\s\S]{0,120}?showScreen\('skill-pick'\)/);
+  assert.match(theme, /\.skill-pick-screen \{[\s\S]*?pointer-events: none;/);
+  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(586 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
+  // 按住查看按钮、5 秒预览、预览顺延都已撤掉，计时回到 30 秒
+  assert.doesNotMatch(html, /btn-hold-table/);
+  assert.doesNotMatch(main, /setPeekTable|SKILL_PICK_INTRO_MS|PICK_PREVIEW_SECONDS/);
+  assert.doesNotMatch(theme, /skill-pick-peek|intro-preview|peek-only/);
+  assert.match(read('js/skills/engine.js'), /s\.skills\.pickDeadline = Date\.now\(\) \+ PICK_SECONDS \* 1000;/);
   assert.match(ui, /if \(state\.phase === PHASE\.SKILL_PICK\) \{ box\.classList\.remove\('show'\); return; \}/);
-});
-
-test('开局先淡入牌局预览 5 秒，再淡出到选择技能页', () => {
-  const main = read('js/main.js'), theme = read('css/figma-theme.css');
-  assert.match(main, /const SKILL_PICK_INTRO_MS = 5000;/);
-  assert.match(main, /const SKILL_PICK_FADE_MS = 500;/);
-  assert.match(main, /function startSkillPickIntro\(\)/);
-  assert.match(main, /function finishSkillPickIntro\(\)/);
-  // 每局只在 pickDeadline 变化时播一次，期间广播不会把玩家拉回选择页
-  assert.match(main, /ui\.introShownFor !== state\.skills\.pickDeadline/);
-  assert.match(main, /table\?\.classList\.add\('peek-only', 'intro-preview'\)/);
-  assert.match(main, /skillPickIntroTimer = setTimeout\(\(\) => \{[\s\S]*?SKILL_PICK_INTRO_MS\)/);
-  assert.match(main, /if \(ui\.skillPickIntro\) return;/);
-  assert.match(theme, /#screen-table\.intro-preview \{ opacity: 0; transition: opacity \.5s ease; \}/);
-  assert.match(theme, /#screen-table\.intro-preview\.intro-visible \{ opacity: 1; \}/);
-  assert.match(theme, /#screen-skill-pick\.intro-enter\.intro-visible \{ opacity: 1; \}/);
-  // 预览不吃玩家的 30 秒：服务端/本机的权威截止时刻整体顺延 6 秒
-  assert.match(read('js/timing.js'), /export const PICK_PREVIEW_SECONDS = 6;/);
-  assert.match(read('js/skills/engine.js'), /\(PICK_SECONDS \+ PICK_PREVIEW_SECONDS\) \* 1000/);
 });
 
 test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {
@@ -890,7 +875,7 @@ test('局内技能使用界面：标题贴顶放大、座位按钮放大、操�
 
 test('技能选择标题贴弹窗最顶部，粗黑体描边艺术字已换回', () => {
   const theme = read('css/figma-theme.css');
-  assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(2 \* var\(--s\)\); left: 50%;[\s\S]*?font-size: calc\(52 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(2 \* var\(--s\)\); left: 50%;[\s\S]*?font-size: calc\(40 \* var\(--s\)\)/);
   assert.doesNotMatch(theme, /-webkit-text-stroke/);
   assert.doesNotMatch(theme, /"DengXian"/);
 });

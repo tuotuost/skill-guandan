@@ -3,7 +3,7 @@ import {createCard, sortHand, SUITS, RANK_VALUE, cardLabel, isWild, tributeStren
 import {COMBO, analyzeCombo} from '../rules.js';
 import {aiChoosePlay, _test as aiHelpers} from '../ai.js';
 import {getGroup, dealSkillOffers} from './catalog.js';
-import {PICK_SECONDS, PICK_PREVIEW_SECONDS, PROMPT_SECONDS} from '../timing.js';
+import {PICK_SECONDS, PROMPT_SECONDS} from '../timing.js';
 import {beginPlayTurn, activeUsedThisTurn, markActiveUsed} from './turn-limit.js';
 
 const POINT_CAP = 5;
@@ -37,8 +37,7 @@ export function beginSkillPick(state, rng = Math.random) {
   const s = clone(state);
   s.skills = emptySkillsState();
   s.skills.offered = dealSkillOffers(rng);
-  // 预览阶段不占玩家的 30 秒选技能时间：截止时刻整体顺延一个预览时长。
-  s.skills.pickDeadline = Date.now() + (PICK_SECONDS + PICK_PREVIEW_SECONDS) * 1000;
+  s.skills.pickDeadline = Date.now() + PICK_SECONDS * 1000;
   s.phase = 'skill_pick';
   s.message = '从2组中选择1组技能（' + PICK_SECONDS + '秒）';
   return s;
@@ -457,4 +456,4 @@ export function clearSkillPointsOnSettle(state) {
   if (s.skills) {s.skills.points = [0,0,0,0]; s.skills.prompt = null; s.skills.promptQueue = []; s.skills.pendingTurn = null;}
   return s;
 }
-export {PICK_SECONDS, PICK_PREVIEW_SECONDS, PROMPT_SECONDS, STAMP_COST, POINT_CAP};
+export {PICK_SECONDS, PROMPT_SECONDS, STAMP_COST, POINT_CAP};

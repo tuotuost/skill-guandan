@@ -1,9 +1,6 @@
 /** Shared timing policy for local and authoritative multiplayer games. */
 export const TURN_SECONDS = 30;
 export const PICK_SECONDS = 30;
-/** 开局牌局预览（淡入 0.5s + 停留 5s + 淡出 0.5s + 选择页淡入 0.5s 取 6s 余量），
- *  这段时间不计入玩家的 30 秒选技能时间，截止时刻整体顺延。 */
-export const PICK_PREVIEW_SECONDS = 6;
 export const PROMPT_SECONDS = 30;
 export const AI_MIN_SECONDS = 3;
 export const AI_MAX_SECONDS = 10;

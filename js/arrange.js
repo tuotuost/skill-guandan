@@ -377,7 +377,9 @@ function findConsecPairs(hand, levelRank) {
   const others = hand.filter((c) => !isWild(c, levelRank) && !isJokerCard(c));
   const count = {};
   for (const c of others) (count[c.rank] ||= []).push(c);
-  for (let len = 4; len >= 3; len--) {
+  // 连对/木板只能是三连对 6 张（与 rules.js analyzeCombo 的限制一致）；
+  // 之前从 len=4 开始枚举会理出四连对/多连对，规则上根本打不出去。
+  for (let len = 3; len >= 3; len--) {
     for (let i = 0; i <= RANKS.length - len; i++) {
       const win = RANKS.slice(i, i + len);
       let need = 0;

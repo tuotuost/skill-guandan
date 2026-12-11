@@ -1192,8 +1192,13 @@
     --font-popup-title: "FZZhengHeiS-EB-GB", "MF FangHei", "FZLanTingHeiS-EB-GB", "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-popup-text: "FZLanTingHeiS-DB1-GBK", "FZLanTingHei-DB-GBK", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
+  /* 透明浮层：只有面板接收点击，下面的牌桌、手牌与理牌按钮照常可交互 */
   .skill-pick-screen {
-    background: url('../assets/components/popups/popup-fullbg.png') center / cover no-repeat, #1d2f66;
+    position: absolute; inset: 0;
+    display: block; padding: 0;
+    background: none;
+    z-index: 30;
+    pointer-events: none;
   }
   .skill-modal-card, .skill-pick-panel, .skill-confirm-box {
     position: relative;
@@ -1267,66 +1272,51 @@
   .skill-offer-card .sk-line { color: #253f6b; }
   .skill-offer-card .sk-line strong { color: #1d63b8; }
 
-  /* 技能选择界面放大：标题 / 两张卡 / 卡片文字同步放大，内容尽量占面板 80% */
+  /* 边看牌局边选技能：牌桌和手牌常显，选择面板是顶部的一条宽扁浮层。
+     加长到 1240、高度压到 286，顶边 y=44 让顶栏完整露出，底边 y=330 不遮挡 y≈363 起的手牌与理牌区。 */
   .skill-pick-panel {
-    width: calc(1180 * var(--s)); max-width: 96vw;
-    min-height: calc(620 * var(--s));
-    padding: calc(66 * var(--s)) calc(46 * var(--s)) calc(38 * var(--s));
+    position: absolute;
+    top: calc(44 * var(--s)); left: 50%;
+    transform: translateX(-50%);
+    width: calc(1240 * var(--s)); max-width: 96vw;
+    height: calc(286 * var(--s)); min-height: 0;
+    padding: calc(64 * var(--s)) calc(24 * var(--s)) calc(12 * var(--s));
+    display: flex; flex-direction: column; align-items: center;
+    pointer-events: auto;
   }
-  .skill-pick-panel h2 {
-    font-size: calc(48 * var(--s));
-    gap: calc(14 * var(--s));
-    margin-bottom: calc(18 * var(--s));
-  }
-  .skill-pick-panel h2::before { width: calc(66 * var(--s)); height: calc(65 * var(--s)); }
-  .skill-pick-panel h2::after { width: calc(30 * var(--s)); height: calc(34 * var(--s)); }
-  /* 标题贴弹窗最顶部（像 Figma「一级弹窗」的「选择玩法」）；
-     字体换回原来的弹窗标题样式，不用粗黑体描边艺术字。 */
+  /* 标题贴弹窗最顶部；字体仍用原来的弹窗标题样式，不用粗黑体描边艺术字。 */
   .skill-pick-panel h2 {
     position: absolute;
     top: calc(2 * var(--s)); left: 50%;
     transform: translateX(-50%);
     margin: 0; z-index: 2;
-    font-size: calc(52 * var(--s));
+    font-size: calc(40 * var(--s)); gap: calc(10 * var(--s));
   }
-  .skill-pick-sub { font-size: calc(20 * var(--s)); }
+  .skill-pick-panel h2::before { width: calc(46 * var(--s)); height: calc(45 * var(--s)); }
+  .skill-pick-panel h2::after { width: calc(22 * var(--s)); height: calc(25 * var(--s)); }
+  .skill-pick-sub {
+    position: absolute; top: calc(46 * var(--s)); left: 50%;
+    transform: translateX(-50%);
+    margin: 0; white-space: nowrap; font-size: calc(15 * var(--s));
+  }
   .skill-pick-timer {
-    width: calc(74 * var(--s)); height: calc(74 * var(--s));
-    font-size: calc(34 * var(--s)); margin: calc(18 * var(--s)) auto;
+    position: absolute; right: calc(26 * var(--s)); top: calc(16 * var(--s));
+    width: calc(52 * var(--s)); height: calc(52 * var(--s));
+    margin: 0; font-size: calc(24 * var(--s));
   }
-  /* 两张技能卡放大到红框区域：各 534×320，合计正好占满面板内容宽 */
-  .skill-offer-row { gap: calc(20 * var(--s)); margin-top: calc(14 * var(--s)); }
+  .skill-offer-row {
+    width: 100%; gap: calc(18 * var(--s)); margin-top: 0;
+    flex-wrap: nowrap; justify-content: center;
+  }
   .skill-offer-card {
-    width: calc(534 * var(--s)); min-height: calc(320 * var(--s));
-    padding: calc(30 * var(--s));
-    font-size: calc(24 * var(--s));
+    width: calc(586 * var(--s)); min-height: calc(170 * var(--s));
+    padding: calc(16 * var(--s)); font-size: calc(18 * var(--s));
   }
-  .skill-offer-card .gname { font-size: calc(38 * var(--s)); margin-bottom: calc(18 * var(--s)); }
+  .skill-offer-card .gname { font-size: calc(26 * var(--s)); margin-bottom: calc(8 * var(--s)); }
   .skill-offer-card .sk-line {
-    font-size: calc(24 * var(--s)); line-height: 1.6; margin-bottom: calc(14 * var(--s));
+    font-size: calc(18 * var(--s)); line-height: 1.5; margin-bottom: calc(6 * var(--s));
   }
-  .skill-pick-status { font-size: calc(20 * var(--s)); margin-top: calc(22 * var(--s)); }
-  /* 按住查看牌局：不占内容流，固定在面板右下；按住时临时切到牌桌看自己已发到的手牌 */
-  .skill-pick-peek {
-    position: absolute;
-    right: calc(30 * var(--s)); bottom: calc(24 * var(--s));
-    width: calc(210 * var(--s)); height: calc(60 * var(--s));
-    padding: 0; border: 0; border-radius: calc(30 * var(--s));
-    background: url('../assets/btn-blue.png') center / 100% 100% no-repeat;
-    color: #fff;
-    font: 700 calc(24 * var(--s)) var(--font-popup-text);
-    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
-    box-shadow: none; cursor: pointer; z-index: 3;
-    touch-action: none; user-select: none;
-  }
-  .skill-pick-peek:active { transform: scale(0.96); }
-  #screen-table.peek-only { pointer-events: none; }
-  /* 新一局：牌局淡入 → 停留 5 秒 → 淡出，选择技能页再淡入 */
-  #screen-table.intro-preview { opacity: 0; transition: opacity .5s ease; }
-  #screen-table.intro-preview.intro-visible { opacity: 1; }
-  #screen-table.intro-preview.intro-fading { opacity: 0; }
-  #screen-skill-pick.intro-enter { opacity: 0; transition: opacity .5s ease; }
-  #screen-skill-pick.intro-enter.intro-visible { opacity: 1; }
+  .skill-pick-status { font-size: calc(15 * var(--s)); margin-top: calc(10 * var(--s)); }
 
   /* 技能查看 / 本局技能组弹窗：顶部标题区固定，下面内容区独立滚动。
      内容滚上来被裁在内容区内，不会进入顶部红框区域；滚动条不显示。 */
