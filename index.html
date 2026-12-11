@@ -135,6 +135,13 @@
       <div id="skill-banner" class="skill-banner hidden" aria-live="polite"></div>
 
       <div class="felt" id="felt">
+        <!-- 同花顺花色标记：手牌能检测到该花色同花顺时亮起，点击选中对应五张牌 -->
+        <div class="sf-legend" id="sf-legend">
+          <button class="sf-suit off" data-suit="S" type="button" disabled>♠</button>
+          <button class="sf-suit off" data-suit="H" type="button" disabled>♥</button>
+          <button class="sf-suit off" data-suit="C" type="button" disabled>♣</button>
+          <button class="sf-suit off" data-suit="D" type="button" disabled>♦</button>
+        </div>
         <!-- 四家回合倒计时：与中央小鸡计时器同款 UI（1008:52314），
              位置按参考稿标注的三个区域；轮到谁才显示谁，自己回合用中央那个。 -->
         <div class="hud-timer hidden" data-timer-pos="top"><span class="hud-timer-num"></span></div>

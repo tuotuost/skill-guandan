@@ -469,6 +469,21 @@ function dissolveRoom() {
 /* ---------- Buttons ---------- */
 
 function wire() {
+  // 底部同花顺花色标记：亮起的花色点击选中对应五张牌，多组时像「提示」一样循环切换
+  $('#sf-legend')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.sf-suit');
+    if (!btn || btn.disabled) return;
+    const suit = btn.dataset.suit;
+    const groups = ui.sfGroups?.[suit] || [];
+    if (!groups.length) return;
+    if (ui.sfCycle?.suit !== suit) ui.sfCycle = { suit, index: 0 };
+    else ui.sfCycle.index = (ui.sfCycle.index + 1) % groups.length;
+    ui.selected = new Set(groups[ui.sfCycle.index].map(c => c.id));
+    hintSelectionKey = selectionKey(ui.selected);
+    afterArrangeRender();
+    toast(`同花顺 ${btn.textContent.trim()}（${ui.sfCycle.index + 1}/${groups.length}）· 再次点击切换`);
+  });
+
   // 大厅顶栏「详情」右方的玩法教学入口
   $('#btn-tutorial')?.addEventListener('click', () => $('#tutorial-panel')?.classList.remove('hidden'));
   $('#btn-tutorial-close')?.addEventListener('click', () => $('#tutorial-panel')?.classList.add('hidden'));

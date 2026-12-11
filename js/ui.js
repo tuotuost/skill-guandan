@@ -7,6 +7,7 @@ import {
   isLegalTributeCard, isLegalReturnTributeCard,
 } from './cards.js';
 import { levelView, seatName, teamOf, PHASE } from './game.js';
+import { findStraightFlushGroups, SF_SUITS } from './sf-legend.js';
 import { getGroup } from './skills/catalog.js';
 import { skillEligible } from './skills/engine.js';
 import {activeUsedThisTurn} from './skills/turn-limit.js';
@@ -166,6 +167,28 @@ export function renderSkillPick(state, ui) {
   }
 }
 
+/** 底部「同花顺」花色标记：手牌能组成该花色的同花顺就亮起，否则置灰。
+ *  候选组合存进 ui.sfGroups，点击由 main.js 按「提示」的方式循环切换。 */
+export function renderSfLegend(state, ui) {
+  const host = $('#sf-legend');
+  if (!host) return;
+  const hand = state.hands?.[state.localSeat] || [];
+  const groups = findStraightFlushGroups(hand, state.bankLevel);
+  ui.sfGroups = groups;
+  // 同花顺被拆掉/打出后，循环游标失效，下次点亮的另一花色从第一组开始
+  if (ui.sfCycle && !groups[ui.sfCycle.suit]?.length) ui.sfCycle = null;
+  for (const btn of $all('.sf-suit', host)) {
+    const suit = btn.dataset.suit;
+    const count = groups[suit]?.length || 0;
+    btn.classList.toggle('off', !count);
+    btn.disabled = !count;
+    btn.title = count
+      ? `${SUIT_SYMBOL[suit]} 同花顺 ${count} 组 · 点击选中（再次点击切换下一组）`
+      : `${SUIT_SYMBOL[suit]} 暂无同花顺`;
+    btn.setAttribute('aria-label', btn.title);
+  }
+}
+
 /** 主提示框不再常驻遮挡视野：消息变化时淡入，2 秒后淡出。
  *  进贡/还贡阶段的选牌提示是必要的功能信息，这期间保持常驻。 */
 let centerPromptText = null;
@@ -255,6 +278,7 @@ export function renderTable(state, ui) {
     timer.classList.toggle('urgent', showTimer && ui.turnSecondsLeft <= 5);
   }
   renderTurnTimers(state, ui.turnSecondsLeft);
+  renderSfLegend(state, ui);
 
   const tributeHint = $('#tribute-hint');
   if (state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE) {

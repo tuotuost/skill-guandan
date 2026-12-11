@@ -8,6 +8,7 @@ import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAct
 import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
+import {findStraightFlushGroups} from '../js/sf-legend.js';
 import {renderCard, renderHand, visiblePlayedCards, cardFaceUrl} from '../js/ui.js';
 import {autoArrangeKeepingManual, arrangeSelectedCards, restoreSelectedGroups, defaultArrange, isArrangedGroup} from '../js/arrange.js';
 import {shouldShowPlayFx, createPlayFx, playFxAsset, PLAY_FX_BY_COMBO} from '../js/play-fx.js';
@@ -464,4 +465,16 @@ test('连对只允许三连对、级牌三带二能压K三带二、接风、技�
     skills: {...d.skills, prompt: null, pendingTurn: null}});
   assert.equal(settled.phase, PHASE.SETTLE);
   assert.equal(new Set(settled.finishOrder).size, 4);
+});
+
+test('同花顺花色标记：按花色枚举所有五张连续组合，拆掉关键牌后置灰', () => {
+  const hand = ['A','2','3','4','5','6','7'].map(r => card(r,'S'))
+    .concat(['10','J','Q'].map(r => card(r,'H')));
+  const g = findStraightFlushGroups(hand,'2');
+  assert.equal(g.S.length,3,'A2345 / 23456 / 34567 三组');
+  assert.ok(g.S.every(c => c.length===5 && c.every(x=>x.suit==='S')));
+  assert.deepEqual([g.H.length,g.C.length,g.D.length],[0,0,0]);
+  // 打出/弃掉关键的一张后，该花色不再能检测出同花顺
+  const after = findStraightFlushGroups(hand.filter(c=>c.rank!=='3'),'2');
+  assert.ok(Object.values(after).every(v=>v.length===0));
 });

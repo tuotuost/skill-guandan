@@ -935,19 +935,47 @@
     flex-shrink: 0;
   }
 
-  /* 「同花顺 ♠♥♣♦」 bottom legend as the design's real suit art. */
+  /* 「同花顺」胶囊底板只负责标题文字；四个花色改成真实可点 DOM（.sf-legend）。
+     原 straight-flush-label.png 里烘焙的花色图不再使用，避免和按钮重复。 */
   .felt::after {
     content: '同花顺';
     justify-content: flex-start;
     padding-left: calc(22 * var(--s));
-    background:
-      url('../assets/components/straight-flush-label.png') right calc(14 * var(--s)) center / calc(160 * var(--s)) auto no-repeat,
-      rgba(0, 0, 0, 0.34);
+    background: rgba(0, 0, 0, 0.34);
     color: #fff;
     font-size: calc(22 * var(--s));
     font-weight: 800;
     letter-spacing: calc(2 * var(--s));
     text-shadow: 0 calc(2 * var(--s)) calc(3 * var(--s)) #000;
+  }
+  .sf-legend {
+    position: fixed;
+    left: 50%; bottom: calc(10 * var(--s));
+    transform: translateX(-50%);
+    width: calc(330 * var(--s)); height: calc(46 * var(--s));
+    display: flex; align-items: center; justify-content: flex-end;
+    gap: calc(8 * var(--s)); padding-right: calc(14 * var(--s));
+    z-index: 2;
+  }
+  .sf-suit {
+    width: calc(34 * var(--s)); height: calc(34 * var(--s));
+    flex: 0 0 auto; padding: 0; border: 0; background: none;
+    display: grid; place-items: center;
+    font: 700 calc(30 * var(--s)) var(--font-ui);
+    line-height: 1;
+    color: #e8342f;
+    text-shadow: 0 0 calc(3 * var(--s)) #f0cf7a, 0 0 calc(7 * var(--s)) rgba(240,207,122,.8),
+                 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.7);
+    cursor: pointer;
+    transition: filter .15s ease, opacity .15s ease, transform .12s ease;
+  }
+  .sf-suit[data-suit="S"], .sf-suit[data-suit="C"] { color: #0e1622; }
+  .sf-suit:not(.off):hover { transform: translateY(calc(-2 * var(--s))); }
+  .sf-suit.off {
+    filter: grayscale(1);
+    opacity: 0.42;
+    cursor: default;
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.6);
   }
 
   /* 「tips / 弱提示」(2403:8922): the real gradient plate (2403:8923) plus its

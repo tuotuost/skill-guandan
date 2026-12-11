@@ -277,7 +277,7 @@ test('对局组件库 HUD 全部接入（头像/头衔/过A/计时器/文字效�
     'action-pass.png', 'action-hint.png', 'action-play.png', 'timer-real.png',
     'btn-restore.png', 'btn-sort.png', 'btn-chat.png', 'tips-bg-plate.png', 'tips-bg-weak.png',
     'table-logo.png',
-    'straight-flush-label.png',
+    // straight-flush-label.png 的烘焙花色图已停用：四个花色改成真实可点 DOM
     'card-level-corner.png', 'card-combo-mark.png', 'card-wild-mark.png',
     'btn-blue-base.png', 'btn-icon-sort.png',
     'fx/fx-straight-default.png', 'fx/fx-sf-default.png', 'fx/fx-bomb-default.png',
@@ -848,6 +848,19 @@ test('大厅「详情」右方有玩法教学入口，icon + 实时文字与弹�
   const b = fs.readFileSync(path.join(ROOT, 'assets/components/icon-tutorial.png'));
   assert.equal(b.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   assert.equal(b[25], 6, '必须是 RGBA');
+});
+
+test('底部同花顺花色标记是可点功能，按检测结果亮起或置灰', () => {
+  const ui = read('js/ui.js'), main = read('js/main.js'), theme = read('css/figma-theme.css');
+  assert.match(html, /id="sf-legend"/);
+  for (const s of ['S', 'H', 'C', 'D']) assert.match(html, new RegExp('data-suit="' + s + '"'));
+  assert.match(read('js/sf-legend.js'), /export function findStraightFlushGroups/);
+  assert.match(ui, /export function renderSfLegend/);
+  assert.match(ui, /renderSfLegend\(state, ui\);/);
+  assert.match(ui, /btn\.classList\.toggle\('off', !count\)/);
+  assert.match(main, /\$\('#sf-legend'\)\?\.addEventListener\('click'/);
+  assert.match(main, /ui\.sfCycle\.index = \(ui\.sfCycle\.index \+ 1\) % groups\.length/);
+  assert.match(theme, /\.sf-suit\.off \{[\s\S]*?filter: grayscale\(1\)/);
 });
 
 test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {
