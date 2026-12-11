@@ -1276,10 +1276,10 @@
   .skill-offer-card .sk-line strong { color: #1d63b8; }
 
   /* 边看牌局边选技能：牌桌和手牌常显，选择面板是顶部的一条宽扁浮层。
-     加长到 1240、高度压到 286，顶边 y=44 让顶栏完整露出，底边 y=330 不遮挡 y≈363 起的手牌与理牌区。 */
+     加长到 1240、高度压到 286，顶边贴页面最顶部 y=0，底边 y=286 不遮挡 y≈363 起的手牌与理牌区。 */
   .skill-pick-panel {
     position: absolute;
-    top: calc(44 * var(--s)); left: 50%;
+    top: 0; left: 50%;
     transform: translateX(-50%);
     width: calc(1240 * var(--s)); max-width: 96vw;
     height: calc(286 * var(--s)); min-height: 0;
@@ -1302,10 +1302,19 @@
     transform: translateX(-50%);
     margin: 0; white-space: nowrap; font-size: calc(15 * var(--s));
   }
+  /* 闹钟换成「小鸡计时器」1008:52314，放到选择技能组弹窗下方居中的空白带 */
   .skill-pick-timer {
-    position: absolute; right: calc(26 * var(--s)); top: calc(16 * var(--s));
-    width: calc(52 * var(--s)); height: calc(52 * var(--s));
-    margin: 0; font-size: calc(24 * var(--s));
+    position: absolute;
+    left: 50%; transform: translateX(-50%);
+    top: calc(390 * var(--s)); /* 弹窗下方空白带：避开 y=248..322 操作条与 y=324..370 房间信息 */
+    width: calc(80 * var(--s)); height: calc(80 * var(--s));
+    margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none;
+    background: url('../assets/components/timer-real.png') center / contain no-repeat;
+    display: grid; place-items: center;
+    color: #fff;
+    font: 700 calc(26 * var(--s)) var(--font-ui);
+    text-shadow: 0 calc(2 * var(--s)) calc(4 * var(--s)) rgba(0,0,0,.8);
+    z-index: 31;
   }
   .skill-offer-row {
     width: 100%; gap: calc(18 * var(--s)); margin-top: 0;

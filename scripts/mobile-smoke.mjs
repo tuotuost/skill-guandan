@@ -804,6 +804,9 @@ test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   assert.match(theme, /\.skill-pick-screen \{[\s\S]*?pointer-events: none;/);
   assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(586 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
+  // 弹窗顶边贴页面最顶部；闹钟换成小鸡计时器并放到弹窗下方居中空白带
+  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?top: 0; left: 50%;/);
+  assert.match(theme, /top: calc\(390 \* var\(--s\)\);[\s\S]{0,320}?timer-real\.png/);
   // 按住查看按钮、5 秒预览、预览顺延都已撤掉，计时回到 30 秒
   assert.doesNotMatch(html, /btn-hold-table/);
   assert.doesNotMatch(main, /setPeekTable|SKILL_PICK_INTRO_MS|PICK_PREVIEW_SECONDS/);
