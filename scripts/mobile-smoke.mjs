@@ -779,12 +779,27 @@ test('技能选择界面放大、约战广场三列房间卡片与图4工具栏�
 test('四家回合倒计时用小鸡计时器 UI 且位置落在参考稿标注区域', () => {
   const theme = read('css/figma-theme.css'), html = read('index.html'), ui = read('js/ui.js');
   assert.match(theme, /\.hud-timer \{[\s\S]*?timer-real\.png/);
-  assert.match(theme, /\.hud-timer\[data-timer-pos="top"\] \{ left: calc\(559 \* var\(--s\)\); top: calc\(110 \* var\(--s\)\); \}/);
+  // 队友计时器移到队友名称框右侧（名称框 662,23,86,72），不再压中央提示
+  assert.match(theme, /\.hud-timer\[data-timer-pos="top"\] \{ left: calc\(756 \* var\(--s\)\); top: calc\(19 \* var\(--s\)\); \}/);
   assert.match(theme, /\.hud-timer\[data-timer-pos="left"\] \{ left: calc\(127 \* var\(--s\)\); top: calc\(215 \* var\(--s\)\); \}/);
   assert.match(theme, /\.hud-timer\[data-timer-pos="right"\] \{ left: calc\(1086 \* var\(--s\)\); top: calc\(215 \* var\(--s\)\); \}/);
   for (const pos of ['top', 'left', 'right']) assert.match(html, new RegExp('data-timer-pos="' + pos + '"'));
   assert.match(ui, /const OFFSET = \{ bottom: 0, right: 1, top: 2, left: 3 \}/);
   assert.match(ui, /seat === active && seat !== state\.localSeat/);
+});
+
+test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {
+  const ui = read('js/ui.js'), theme = read('css/figma-theme.css');
+  assert.match(ui, /function flashCenterPrompt\(state\)/);
+  assert.match(ui, /flashCenterPrompt\(state\);/);
+  // 同一条消息不重复重启淡入，淡入后 2000ms 移除 show 触发淡出
+  assert.match(ui, /if \(text === centerPromptText\) return/);
+  assert.match(ui, /centerPromptTimer = setTimeout\(\(\) => \{[\s\S]*?box\.classList\.remove\('show'\)[\s\S]*?\}, 2000\)/);
+  assert.match(ui, /const tributePhase = state\.phase === PHASE\.TRIBUTE \|\| state\.phase === PHASE\.RETURN_TRIBUTE/);
+  // 退出进贡阶段不能把常驻状态带出来
+  assert.match(ui, /if \(centerPromptPinned\) \{ centerPromptPinned = false; centerPromptText = null; \}/);
+  assert.match(theme, /opacity: 0;\s*visibility: hidden;\s*transition: opacity \.35s ease, visibility 0s linear \.35s;/);
+  assert.match(theme, /\.center-prompt\.show \{\s*opacity: 1;\s*visibility: visible;\s*transition: opacity \.35s ease;\s*\}/);
 });
 
 test('技能查看与本局技能组弹窗：固定头部、独立滚动内容区、正文放大', () => {

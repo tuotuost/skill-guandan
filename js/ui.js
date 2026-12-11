@@ -166,6 +166,41 @@ export function renderSkillPick(state, ui) {
   }
 }
 
+/** 主提示框不再常驻遮挡视野：消息变化时淡入，2 秒后淡出。
+ *  进贡/还贡阶段的选牌提示是必要的功能信息，这期间保持常驻。 */
+let centerPromptText = null;
+let centerPromptTimer = null;
+let centerPromptPinned = false;
+function flashCenterPrompt(state) {
+  const box = $('.center-prompt');
+  const msg = $('#center-msg');
+  if (!box || !msg) return;
+  const text = state.message || '';
+  msg.textContent = text;
+  const tributePhase = state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE;
+  if (tributePhase) {
+    // 进贡提示常驻，避免玩家看不到「只能选最大的牌」等规则。
+    if (centerPromptTimer) { clearTimeout(centerPromptTimer); centerPromptTimer = null; }
+    centerPromptText = text;
+    centerPromptPinned = true;
+    box.classList.add('show');
+    return;
+  }
+  // 刚退出进贡阶段：强制让下一条消息重新走一遍淡入/淡出，别把常驻状态带出来。
+  if (centerPromptPinned) { centerPromptPinned = false; centerPromptText = null; }
+  if (text === centerPromptText) return; // 同一条消息不重复重启淡入
+  centerPromptText = text;
+  if (centerPromptTimer) { clearTimeout(centerPromptTimer); centerPromptTimer = null; }
+  box.classList.remove('show');
+  if (!text) return;
+  void box.offsetWidth; // 强制重排，让淡入过渡能重新触发
+  box.classList.add('show');
+  centerPromptTimer = setTimeout(() => {
+    box.classList.remove('show');
+    centerPromptTimer = null;
+  }, 2000);
+}
+
 export function renderTable(state, ui) {
   showScreen('table');
   const lv = levelView(state);
@@ -192,7 +227,7 @@ export function renderTable(state, ui) {
     dissolveRoomBtn.classList.toggle('hidden', !(ui.online && state.seats[state.localSeat]?.isHost));
   }
 
-  $('#center-msg').textContent = state.message || '';
+  flashCenterPrompt(state);
   // 「1011:13941」 room info is live DOM text, not baked into the background art.
   const roomNum = $('#room-info-num');
   if (roomNum) roomNum.textContent = state.roomId || '------';

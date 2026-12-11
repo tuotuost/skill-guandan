@@ -682,7 +682,9 @@
   }
   .hud-timer-num { transform: translateY(calc(2 * var(--s))); line-height: 1; }
   .hud-timer.urgent .hud-timer-num { color: #ffd0d0; }
-  .hud-timer[data-timer-pos="top"] { left: calc(559 * var(--s)); top: calc(110 * var(--s)); }
+  /* 队友回合的小鸡计时器贴队友名称框右侧（名称框 662,23,86,72），
+     不再落在中央提示框的文字上；其余两个按参考稿区域不动。 */
+  .hud-timer[data-timer-pos="top"] { left: calc(756 * var(--s)); top: calc(19 * var(--s)); }
   .hud-timer[data-timer-pos="left"] { left: calc(127 * var(--s)); top: calc(215 * var(--s)); }
   .hud-timer[data-timer-pos="right"] { left: calc(1086 * var(--s)); top: calc(215 * var(--s)); }
   .hud-tag {
@@ -980,6 +982,18 @@
     white-space: nowrap;
     text-align: center;
     pointer-events: none;
+  }
+  /* 主提示框只在消息变化时淡入，2 秒后淡出；隐藏时用 visibility 保留占位，
+     下方技能提示不会因主框消失而跳位。 */
+  .center-prompt {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .35s ease, visibility 0s linear .35s;
+  }
+  .center-prompt.show {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity .35s ease;
   }
   .center-prompt::before {
     content: '';
