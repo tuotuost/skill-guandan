@@ -25,7 +25,7 @@ import {
 } from './ui.js';
 import { NetClient, defaultWsUrl } from './network.js';
 import {
-  pickSkillGroup, autoPickSkill, PICK_SECONDS, skillEligible,
+  pickSkillGroup, autoPickSkill, PICK_SECONDS, PICK_PREVIEW_SECONDS, skillEligible,
 } from './skills/engine.js';
 
 import {PROMPT_SECONDS, createTurnClock, syncTurnClock, createAIClock, aiWaitForState} from './timing.js';
@@ -121,9 +121,51 @@ function refreshLobby() {
   renderLobby(rooms, { connected: net.connected });
 }
 
+/** 新一局发牌后先把牌局淡入展示 5 秒，再淡出到选择技能页。
+ *  纯展示层：不改 state.phase、不动服务端权威计时，倒计时与联机广播照常推进。 */
+const SKILL_PICK_INTRO_MS = 5000;
+const SKILL_PICK_FADE_MS = 500;
+let skillPickIntroTimer = null;
+let skillPickIntroFadeTimer = null;
+function clearSkillPickIntro() {
+  if (skillPickIntroTimer) { clearTimeout(skillPickIntroTimer); skillPickIntroTimer = null; }
+  if (skillPickIntroFadeTimer) { clearTimeout(skillPickIntroFadeTimer); skillPickIntroFadeTimer = null; }
+}
+function clearIntroClasses() {
+  $('#screen-table')?.classList.remove('peek-only', 'intro-preview', 'intro-visible', 'intro-fading');
+  $('#screen-skill-pick')?.classList.remove('intro-enter', 'intro-visible');
+}
+function finishSkillPickIntro() {
+  clearSkillPickIntro();
+  ui.skillPickIntro = false;
+  clearIntroClasses();
+  if (state.phase !== PHASE.SKILL_PICK) { refresh(); return; }
+  renderSkillPick(state, ui);
+  const pick = $('#screen-skill-pick');
+  pick?.classList.add('intro-enter');
+  requestAnimationFrame(() => requestAnimationFrame(() => pick?.classList.add('intro-visible')));
+  skillPickIntroFadeTimer = setTimeout(() => pick?.classList.remove('intro-enter', 'intro-visible'), SKILL_PICK_FADE_MS + 50);
+}
+function startSkillPickIntro() {
+  ui.introShownFor = state.skills?.pickDeadline;
+  ui.skillPickIntro = true;
+  clearSkillPickIntro();
+  const table = $('#screen-table');
+  table?.classList.remove('intro-fading', 'intro-visible');
+  table?.classList.add('peek-only', 'intro-preview');
+  renderTable(state, ui);
+  requestAnimationFrame(() => requestAnimationFrame(() => table?.classList.add('intro-visible')));
+  skillPickIntroTimer = setTimeout(() => {
+    table?.classList.remove('intro-visible');
+    table?.classList.add('intro-fading');
+    skillPickIntroFadeTimer = setTimeout(finishSkillPickIntro, SKILL_PICK_FADE_MS);
+  }, SKILL_PICK_INTRO_MS);
+}
+
 /** 技能选择页按住按钮时临时切到牌桌查看自己已发到的手牌；松开即返回。
  *  只换渲染视图，不改 state.phase，选技能倒计时与联机状态照常推进。 */
 function setPeekTable(on) {
+  if (ui.skillPickIntro) return; // 开局 5 秒预览期间由 intro 独占视图
   const peeking = !!on;
   if (ui.peekTable === peeking) return;
   if (peeking && state.phase !== PHASE.SKILL_PICK) return;
@@ -140,10 +182,12 @@ function setPeekTable(on) {
 
 function refresh() {
   ui.online = mode === 'online';
-  // 选技能阶段结束（超时/四家选完）时若还按着，必须解除只读视图，否则牌桌点不动。
-  if (state.phase !== PHASE.SKILL_PICK && ui.peekTable) {
+  // 选技能阶段结束（超时/四家选完）时若还在预览/按住，必须解除只读视图，否则牌桌点不动。
+  if (state.phase !== PHASE.SKILL_PICK && (ui.peekTable || ui.skillPickIntro)) {
     ui.peekTable = false;
-    $('#screen-table')?.classList.remove('peek-only');
+    ui.skillPickIntro = false;
+    clearSkillPickIntro();
+    clearIntroClasses();
   }
   if (mode !== 'online') syncTurnClock(state, localTurnClock);
   if (state.phase === PHASE.LOBBY && !state.roomId) {
@@ -162,8 +206,12 @@ function refresh() {
   }
   if (state.phase === PHASE.SKILL_PICK) {
     clearTurnTimer();
-    // 按住查看牌局时状态广播不能把玩家强行拉回选择页
-    if (ui.peekTable) renderTable(state, ui);
+    // 新一局（pickDeadline 变化）先淡入牌局预览 5 秒，之后才进入选择技能页
+    const newIntro = !!state.skills?.pickDeadline
+      && ui.introShownFor !== state.skills.pickDeadline && !ui.skillPickIntro;
+    if (newIntro) startSkillPickIntro();
+    // 预览/按住查看期间状态广播不能把玩家强行拉回选择页
+    else if (ui.peekTable || ui.skillPickIntro) renderTable(state, ui);
     else renderSkillPick(state, ui);
     scheduleSkillPickTimer();
     scheduleAI();
@@ -212,7 +260,7 @@ function scheduleSkillPickTimer() {
     return;
   }
   if (skillPickTimerId) return;
-  const deadline = state.skills?.pickDeadline || (Date.now() + PICK_SECONDS * 1000);
+  const deadline = state.skills?.pickDeadline || (Date.now() + (PICK_SECONDS + PICK_PREVIEW_SECONDS) * 1000);
   const tick = () => {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     ui.skillPickSecondsLeft = left;

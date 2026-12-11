@@ -1321,6 +1321,12 @@
   }
   .skill-pick-peek:active { transform: scale(0.96); }
   #screen-table.peek-only { pointer-events: none; }
+  /* 新一局：牌局淡入 → 停留 5 秒 → 淡出，选择技能页再淡入 */
+  #screen-table.intro-preview { opacity: 0; transition: opacity .5s ease; }
+  #screen-table.intro-preview.intro-visible { opacity: 1; }
+  #screen-table.intro-preview.intro-fading { opacity: 0; }
+  #screen-skill-pick.intro-enter { opacity: 0; transition: opacity .5s ease; }
+  #screen-skill-pick.intro-enter.intro-visible { opacity: 1; }
 
   /* 技能查看 / 本局技能组弹窗：顶部标题区固定，下面内容区独立滚动。
      内容滚上来被裁在内容区内，不会进入顶部红框区域；滚动条不显示。 */

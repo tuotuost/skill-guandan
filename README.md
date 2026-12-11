@@ -11,7 +11,7 @@ npm start
 
 本机打开：**http://127.0.0.1:3080**。服务监听 `0.0.0.0:3080`，支持同局域网访问；端口可用环境变量 `PORT` 覆盖。
 
-创建房间 → 其他玩家按房间号加入（空位可补人机）→ 开始对局（**立即发牌**）→ 选择技能组（可按住「按住查看牌局」看自己手牌）→ 四家选完开始出牌。
+创建房间 → 其他玩家按房间号加入（空位可补人机）→ 开始对局（**立即发牌**）→ **牌局淡入预览 5 秒** → 选择技能组（可按住「按住查看牌局」看自己手牌）→ 四家选完开始出牌。
 
 局域网完整步骤见 [docs/lan-play.md](docs/lan-play.md)。
 
@@ -43,6 +43,8 @@ npm start
 - 仅保留用户设计的 **技能组1～技能组9**，名称与描述使用原始规则。
 - **每局**随机从9组中抽8组，四人各获得2个不同候选，二选一；候选不会跨玩家重复。
 - **顺序改为「先发牌 → 再选技能 → 才开打」**：`dealHandForMatch()` 抽出发牌与牌桌重置，`startMatch()` 先发牌再 `beginSkillPick()`；`finishSkillPickAndDeal()` 只做补选、技能实例化和 `beginHandPlay()`（进贡/出牌），**不再发牌**，按住看到的手牌就是最终手牌。`startHand()` 仍保留为「发牌后直接开打」的兼容入口（回归用例在用）。
+- **开局牌局预览**：每局 `pickDeadline` 变化时 `startSkillPickIntro()` 先把牌桌淡入（0.5s）展示已发到的手牌 **5 秒**，再淡出（0.5s）并让选择技能页淡入（0.5s）；纯展示层、不改 `state.phase`，预览期间联机广播仍停在牌桌视图，`#screen-table.peek-only` 保证纯查看，离开 SKILL_PICK 自动解除只读与过渡 class。
+- **预览不占选择时间**：`PICK_PREVIEW_SECONDS = 6`，`beginSkillPick()` 的 `pickDeadline` 从 30 秒顺延到 36 秒（`PICK_SECONDS` 与「30秒」文案不变），玩家到选择页时仍是完整 30 秒；服务端 `pumpAI` 按同一 deadline 超时补选。
 - 每人30秒选择；AI自动选组，超时由系统补选，全部选完后进入出牌阶段。
 - **按住查看牌局**：选择技能页右下角 `#btn-hold-table`（蓝色胶囊），`pointerdown`/触摸按住时 `setPeekTable(true)` 临时 `renderTable()` 显示牌桌与自己的手牌，`pointerup`/`pointercancel`/窗口失焦立即回到选择技能页；只切渲染视图、不改 `state.phase`，选技能倒计时与联机广播照常推进（按住时状态刷新仍停在牌桌视图，`#screen-table.peek-only` 保证纯查看不接管选牌/出牌；离开 SKILL_PICK 自动解除）。
 - 下一局重新抽组；级别与进贡流程保留，技能次数和点数每局重置。

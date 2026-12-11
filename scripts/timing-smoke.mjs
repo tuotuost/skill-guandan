@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TURN_SECONDS, PICK_SECONDS, PROMPT_SECONDS, randomAITurnDelay, createTurnClock,
+import {TURN_SECONDS, PICK_SECONDS, PICK_PREVIEW_SECONDS, PROMPT_SECONDS, randomAITurnDelay, createTurnClock,
   syncTurnClock, createAIClock, aiWaitForState} from '../js/timing.js';
 import {createInitialState, addAI, startMatch} from '../js/game.js';
 import {materializeInstances, afterDealSkills, resolveSkillAction} from '../js/skills/engine.js';
@@ -13,8 +13,9 @@ function state() {
 }
 test('all turn, skill selection, and confirmation limits are 30 seconds',()=>{
   assert.equal(TURN_SECONDS,30);assert.equal(PICK_SECONDS,30);assert.equal(PROMPT_SECONDS,30);
+  assert.equal(PICK_PREVIEW_SECONDS,6); // 预览不吃玩家的 30 秒，截止时刻顺延
   const before=Date.now(),s=startMatch(state()),after=Date.now();
-  assert.ok(s.skills.pickDeadline>=before+30000 && s.skills.pickDeadline<=after+30000);
+  assert.ok(s.skills.pickDeadline>=before+36000 && s.skills.pickDeadline<=after+36000);
   assert.ok(s.message.includes('30秒'));
 });
 test('AI delay uniformly includes each integer second from 3 to 10',()=>{

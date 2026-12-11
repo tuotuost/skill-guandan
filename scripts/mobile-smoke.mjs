@@ -799,11 +799,30 @@ test('先发牌再选技能，选择页按住可查看自己手牌', () => {
   assert.match(theme, /\.skill-pick-peek \{[\s\S]*?btn-blue\.png/);
   assert.match(theme, /#screen-table\.peek-only \{ pointer-events: none; \}/);
   assert.match(main, /function setPeekTable\(on\)/);
-  assert.match(main, /if \(ui\.peekTable\) renderTable\(state, ui\);[\s\S]*?else renderSkillPick\(state, ui\)/);
+  assert.match(main, /else if \(ui\.peekTable \|\| ui\.skillPickIntro\) renderTable\(state, ui\);[\s\S]*?else renderSkillPick\(state, ui\)/);
   assert.match(main, /hold\.addEventListener\('pointerdown'/);
   assert.match(main, /window\.addEventListener\('pointerup', \(\) => setPeekTable\(false\)\)/);
-  assert.match(main, /if \(state\.phase !== PHASE\.SKILL_PICK && ui\.peekTable\)/);
+  assert.match(main, /if \(state\.phase !== PHASE\.SKILL_PICK && \(ui\.peekTable \|\| ui\.skillPickIntro\)\)/);
   assert.match(ui, /if \(state\.phase === PHASE\.SKILL_PICK\) \{ box\.classList\.remove\('show'\); return; \}/);
+});
+
+test('开局先淡入牌局预览 5 秒，再淡出到选择技能页', () => {
+  const main = read('js/main.js'), theme = read('css/figma-theme.css');
+  assert.match(main, /const SKILL_PICK_INTRO_MS = 5000;/);
+  assert.match(main, /const SKILL_PICK_FADE_MS = 500;/);
+  assert.match(main, /function startSkillPickIntro\(\)/);
+  assert.match(main, /function finishSkillPickIntro\(\)/);
+  // 每局只在 pickDeadline 变化时播一次，期间广播不会把玩家拉回选择页
+  assert.match(main, /ui\.introShownFor !== state\.skills\.pickDeadline/);
+  assert.match(main, /table\?\.classList\.add\('peek-only', 'intro-preview'\)/);
+  assert.match(main, /skillPickIntroTimer = setTimeout\(\(\) => \{[\s\S]*?SKILL_PICK_INTRO_MS\)/);
+  assert.match(main, /if \(ui\.skillPickIntro\) return;/);
+  assert.match(theme, /#screen-table\.intro-preview \{ opacity: 0; transition: opacity \.5s ease; \}/);
+  assert.match(theme, /#screen-table\.intro-preview\.intro-visible \{ opacity: 1; \}/);
+  assert.match(theme, /#screen-skill-pick\.intro-enter\.intro-visible \{ opacity: 1; \}/);
+  // 预览不吃玩家的 30 秒：服务端/本机的权威截止时刻整体顺延 6 秒
+  assert.match(read('js/timing.js'), /export const PICK_PREVIEW_SECONDS = 6;/);
+  assert.match(read('js/skills/engine.js'), /\(PICK_SECONDS \+ PICK_PREVIEW_SECONDS\) \* 1000/);
 });
 
 test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {
