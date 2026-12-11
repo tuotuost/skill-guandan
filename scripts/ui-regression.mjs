@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createCard, isWild, RANKS} from '../js/cards.js';
 import {analyzeCombo, canBeat, COMBO} from '../js/rules.js';
 import {aiChoosePlay} from '../js/ai.js';
-import {createInitialState, addAI, playCards, pass, publicState, PHASE, startHand, rankScores, RANK_SCORE, applySkillAction, resumeAfterSkillPrompt} from '../js/game.js';
+import {createInitialState, addAI, playCards, pass, publicState, PHASE, startHand, rankScores, RANK_SCORE, applySkillAction, resumeAfterSkillPrompt, markRematchReady, allRematchReady, rematchSameRoom} from '../js/game.js';
 import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAction} from '../js/skills/engine.js';
 import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
@@ -495,4 +495,20 @@ test('一键理/自主理把同花顺和炸弹一起排在最左侧', () => {
     assert.ok(!groups.slice(sf+1).some(g => g.kind==='sf'), `${name} 同花顺不应出现在右侧特殊牌型区`);
     assert.deepEqual(groups.flatMap(g=>g.cards).map(c=>c.id).sort(), hand.map(c=>c.id).sort());
   }
+});
+
+test('结算继续：逐家登记准备，四家全齐才允许开下一把', () => {
+  let s = createInitialState({roomId:'ready-test'});
+  s.phase = PHASE.SETTLE;
+  assert.deepEqual(s.rematchReady, [false,false,false,false]);
+  assert.equal(allRematchReady(s), false);
+  s = markRematchReady(s, 0);
+  assert.deepEqual(s.rematchReady, [true,false,false,false]);
+  assert.equal(allRematchReady(s), false, '一个人点继续不能开下一把');
+  assert.deepEqual(markRematchReady(s, 0).rematchReady, [true,false,false,false], '重复点击不增加人数');
+  for (const seat of [1,2,3]) s = markRematchReady(s, seat);
+  assert.equal(allRematchReady(s), true);
+  const next = rematchSameRoom(s);
+  assert.deepEqual(next.rematchReady, [false,false,false,false]);
+  assert.notEqual(next.phase, PHASE.SETTLE);
 });

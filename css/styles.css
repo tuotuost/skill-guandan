@@ -611,7 +611,8 @@ html, body {
 .settle-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0,0,0,0.28);
+  /* Figma 好友房小结算帧用的青绿桌布（项目已有 1334×750 素材） */
+  background: #0b7d72 url('../assets/table-bg-1334.png') center / 100% 100% no-repeat;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -623,42 +624,30 @@ html, body {
   padding: 0; background: none; border: 0; box-shadow: none;
   max-width: 94vw; max-height: 92vh;
 }
-/* Figma 2011:19073 / 2011:19544：干净插画（无文字），标题与得分全部实时 DOM */
+/* Figma 2011:18625 / 2011:19104 分层合成板：菱形+碎纸+小鸡+绸缎艺术字+星+干净六边形条。
+   板上不含任何示例得分文字，只有 .settle-score 是实时 DOM。 */
 .settle-hero {
   position: relative;
-  width: 460px; height: 450px;
+  width: 770px; height: 469.5px;
 }
-.settle-hero-art {
-  position: absolute; left: 50%; top: 0; transform: translateX(-50%);
-  width: 400px; height: auto; pointer-events: none;
+.settle-hero.lose { width: 621px; height: 475px; }
+.settle-plate {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
 }
-.settle-hero-title {
-  position: absolute; left: 50%; top: 248px; transform: translateX(-50%);
-  font: 800 64px var(--font-popup-title);
-  letter-spacing: 4px; white-space: nowrap;
-  color: #ffd15c;
-  text-shadow: 0 3px 0 #c76a00, 0 6px 12px rgba(180,80,0,.6), 0 0 18px rgba(255,190,60,.8);
-}
-.settle-hero.lose .settle-hero-title {
-  color: #eaf4ff;
-  text-shadow: 0 3px 0 #2b63c9, 0 6px 14px rgba(20,60,160,.7), 0 0 18px rgba(160,200,255,.8);
-}
-/* 干净六边形条：Figma 2011:19095 / 2011:19555 导出，文字实时 DOM 覆盖在条上 */
-.settle-hero-score {
-  position: absolute; left: 50%; top: 340px; transform: translateX(-50%);
-  width: 298px; height: 54px;
+/* 干净六边形条的位置来自 Figma 2011:19095 / 2011:19555 的绝对坐标 */
+.settle-score {
+  position: absolute; left: 227px; top: 345px;
+  width: 298px; height: 61px;
   display: grid; place-items: center;
-  background: url('../assets/components/settle/score-bar-win.png') center / 100% 100% no-repeat;
-  color: #e07a00; font: 700 20px var(--font-popup-text);
-  white-space: nowrap;
+  color: #e07a00; font: 700 34px var(--font-popup-text);
+  letter-spacing: 1px; white-space: nowrap;
 }
-.settle-hero.lose .settle-hero-score {
-  background-image: url('../assets/components/settle/score-bar-lose.png');
-  color: #2b6fd0;
-}
+.settle-hero.lose .settle-score { left: 156px; color: #2b6fd0; }
 .settle-actions {
   display: flex; flex-direction: row; align-items: center;
-  gap: 12px; margin-top: 6px;
+  gap: 12px; margin-top: 6px; min-height: 72px;
 }
 .settle-wait {
   color: #fff; font-size: 0.85rem; margin-top: 8px;

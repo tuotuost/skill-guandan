@@ -1705,21 +1705,27 @@
     box-shadow: none;
   }
 
-  /* 对局结算：按我方胜负显示一张中央大图，胜利/失败用不同图标，得分实时 DOM */
-  .settle-overlay { background: rgba(0,0,0,0.38); }
-  /* 结算界面只突出中央胜负图：下方牌墙与工具栏淡化，不再压住名次/等待文案 */
+  /* 对局结算：Figma「好友房小结算」胜利/失败整帧的青绿桌布 + 分层合成板 */
+  .settle-overlay {
+    background: #0b7d72 url('../assets/table-bg-1334.png') center / 100% 100% no-repeat;
+  }
+  /* 结算覆盖层是不透明桌布，牌桌上的牌墙/提示/特效都不能透出来 */
   #screen-table.settling .hand-groups, #screen-table.settling .tool-bar,
   #screen-table.settling .sf-legend, #screen-table.settling .action-bar,
   #screen-table.settling .prompt-stack, #screen-table.settling .played-area,
   #screen-table.settling .center-prompt {
     opacity: 0.12; pointer-events: none;
   }
-  /* 出牌特效带烘焙牌型文字，结算时不能有残影压在实时「胜利/失败」标题上 */
   #screen-table.settling .play-fx { display: none; }
-  .settle-hero { width: calc(460 * var(--s)); height: calc(450 * var(--s)); }
-  .settle-hero-art { width: calc(400 * var(--s)); }
-  .settle-hero-title { top: calc(248 * var(--s)); font-size: calc(64 * var(--s)); letter-spacing: calc(4 * var(--s)); }
-  .settle-hero-score { top: calc(340 * var(--s)); width: calc(298 * var(--s)); height: calc(54 * var(--s)); font-size: calc(20 * var(--s)); }
+  .settle-hero { width: calc(770 * var(--s)); height: calc(469.5 * var(--s)); }
+  .settle-hero.lose { width: calc(621 * var(--s)); height: calc(475 * var(--s)); }
+  .settle-score {
+    left: calc(227 * var(--s)); top: calc(345 * var(--s));
+    width: calc(298 * var(--s)); height: calc(61 * var(--s));
+    font-size: calc(34 * var(--s));
+  }
+  .settle-hero.lose .settle-score { left: calc(156 * var(--s)); }
+  .settle-actions { min-height: calc(72 * var(--s)); margin-top: calc(6 * var(--s)); }
   .settle-wait { font-size: calc(16 * var(--s)); }
   #btn-rematch {
     width: calc(196 * var(--s)); height: calc(72 * var(--s));

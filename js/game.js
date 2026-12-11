@@ -55,6 +55,8 @@ export function createInitialState(opts = {}) {
     finishOrder: [],
     finished: [false, false, false, false],
     settlement: null,
+    // 结算页四家「继续」准备状态：四家全部准备好才开下一把，避免一人点了就开。
+    rematchReady: [false, false, false, false],
     tributeState: null,
     history: [],
     scores: { us: 0, them: 0 }, // hand wins count optional
@@ -112,6 +114,7 @@ export function dealHandForMatch(state) {
   s.lastComboSeat = null;
   s.passCount = 0;
   s.settlement = null;
+  s.rematchReady = [false, false, false, false];
   s.message = '';
   s.history = [];
   s.turnSerial = 0;
@@ -484,6 +487,22 @@ export function runAITribute(state) {
     }
   }
   return s;
+}
+
+/** 结算页某一家点了「继续」：只登记准备状态，不立刻开下一把。 */
+export function markRematchReady(state, seat) {
+  let s = cloneState(state);
+  if (s.phase !== PHASE.SETTLE || seat == null || seat < 0 || seat > 3) return s;
+  s.rematchReady = Array.isArray(s.rematchReady) ? s.rematchReady.slice() : [false, false, false, false];
+  while (s.rematchReady.length < 4) s.rematchReady.push(false);
+  s.rematchReady[seat] = true;
+  return s;
+}
+
+/** 四家都准备好才允许开下一把；AI 座位可在调用方补齐。 */
+export function allRematchReady(state) {
+  return Array.isArray(state.rematchReady) && state.rematchReady.length === 4
+    && state.rematchReady.every(Boolean);
 }
 
 export function rematchSameRoom(state) {

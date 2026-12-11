@@ -7,6 +7,7 @@ import {
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
   dissolveToLobby, PHASE, startMatch, finishSkillPickAndDeal,
   allSkillsPicked, applySkillAction as resolveSkillAction,
+  markRematchReady, allRematchReady,
 } from './game.js';
 import {
   autoArrange, defaultArrange, isArrangedGroup,
@@ -750,14 +751,26 @@ function wire() {
   $('#btn-reset-sel').onclick = restoreArrange;
 
   $('#btn-rematch').onclick = () => {
+    if (state.phase !== PHASE.SETTLE) return;
     if (mode === 'online') {
+      // 联机：只上报「我准备好了」，等服务端四家齐了才发下一把。
       net.rematch();
       return;
     }
-    ui.selected = new Set();
-    ui.arrangeMode = 'none';
-    ui.groups = null;
-    setState(rematchSameRoom(state));
+    // 单机：自己点继续后按钮立刻消失，另外三家是 AI，依次准备好；
+    // 四家全部 ready 才真正开始下一把。
+    setState(markRematchReady(state, state.localSeat));
+    [0, 1, 2, 3].filter((seat) => seat !== state.localSeat).forEach((seat, idx) => {
+      setTimeout(() => {
+        if (state.phase !== PHASE.SETTLE) return;
+        setState(markRematchReady(state, seat));
+        if (!allRematchReady(state)) return;
+        ui.selected = new Set();
+        ui.arrangeMode = 'none';
+        ui.groups = null;
+        setState(rematchSameRoom(state));
+      }, 550 + idx * 450);
+    });
   };
 
   // 结算页不放「解散房间」；房间内解散统一走顶栏胶囊（#btn-dissolve-room）

@@ -113,7 +113,11 @@ try {
   console.log('PASS: real server hand settled after '+steps+' messages; active/passive skill interactions='+[...used].join(','));
   assert.ok(effectIds.size>0,'skill card effects must be broadcast');
   console.log('PASS: '+effectIds.size+' unique skill animations; every client hand view matches card IDs; felt card faces public for all clients; same-length changes='+sameLengthChanges);
+  // 「继续」是逐家准备：一个人点了不能开下一把，四家全 ready 才发牌。
   sessions[0].ws.send(JSON.stringify({type:'rematch'}));
+  await wait(()=>sessions.every(x=>x.state.rematchReady?.filter(Boolean).length===1),'one ready');
+  assert.ok(sessions.every(x=>x.state.phase==='settle'),'one ready must not start next hand');
+  for(const s of sessions.slice(1)) s.ws.send(JSON.stringify({type:'rematch'}));
   await wait(()=>sessions.every(x=>x.state.phase==='skill_pick'),'rematch');
   assert.ok(sessions.every((x,i)=>x.state.skills.offered[i].length===3));
   console.log('PASS: next hand returns to two-offer selection before tribute');

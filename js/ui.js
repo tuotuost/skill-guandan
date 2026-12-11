@@ -706,21 +706,33 @@ export function renderHand(container, state, ui) {
 
 function renderSettlement(state) {
   const s = state.settlement;
-  // Figma 2011:19073（胜利）/ 2011:19544（失败）是两张不同的干净插画，不含文字；
-  // 「胜利/失败」标题与得分条文字全部实时 DOM，不使用带烘焙文字的整组件。
+  // Figma「好友房小结算-胜利/失败」(2011:18625 / 2011:19104) 的分层合成板：
+  // 金/蓝菱形、小鸡、绸缎艺术字、四星、橙光晕与干净六边形条都是拆出的 Figma 图层；
+  // 示例得分已用 Figma 干净条盖掉，只有「我方/对方得X分」是实时 DOM 文字。
   const won = s.winnerTeam === teamOf(state.localSeat);
   const hero = $('#settle-hero');
   if (hero) {
     hero.classList.toggle('win', won);
     hero.classList.toggle('lose', !won);
   }
-  const art = $('#settle-hero-art');
-  if (art) art.src = `assets/components/settle/hero-${won ? 'win' : 'lose'}.png`;
-  const title = $('#settle-hero-title');
-  if (title) title.textContent = won ? '胜利' : '失败';
+  const plate = $('#settle-plate');
+  if (plate) plate.src = `assets/components/settle/settle-plate-${won ? 'win' : 'lose'}.png`;
   const who = won ? '我方' : '对方';
   const score = $('#settle-hero-score');
   if (score) score.textContent = `${who}得${s.levelUp || 0}分`;
+
+  // 四家「继续」准备：自己点过就藏掉按钮，显示已准备人数；
+  // 只有服务端确认四家全 ready 才会离开 SETTLE，按钮不会提前重开。
+  const ready = Array.isArray(state.rematchReady) ? state.rematchReady : [];
+  const mine = !!ready[state.localSeat];
+  const count = ready.filter(Boolean).length;
+  $('#btn-rematch')?.classList.toggle('hidden', mine);
+  const wait = $('#settle-wait');
+  if (wait) {
+    wait.textContent = mine
+      ? `已准备，等待其他玩家继续…（${count}/4）`
+      : `等待玩家继续…（${count}/4）`;
+  }
 }
 
 /**

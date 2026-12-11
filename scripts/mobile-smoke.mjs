@@ -954,28 +954,44 @@ test('大厅顶栏居中/详情柔和色、队伍计分、结算胜负图与动�
   assert.match(game, /export const RANK_SCORE = \[3, 2, 1\]/);
   assert.match(game, /const gain = partnerIdx === 1 \? 3 : partnerIdx === 2 \? 2 : 1/);
   assert.match(game, /for \(let seat = 0; seat < 4; seat\+\+\) if \(teamOf\(seat\) === team\) points\[seat\] = gain/);
-  // 结算：Figma 干净插画（2011:19073 / 2011:19544）+ 实时 DOM 文字，图文严格分离；
-  // 不带名次信息、不带结算页解散按钮、不使用带烘焙文字的整组件。
+  // 结算：Figma「好友房小结算」分层合成板（菱形/小鸡/绸缎艺术字/星/干净六边形条）
+  // + 实时 DOM 得分；不带名次信息、不带结算页解散按钮、不用自制 CSS 艺术字。
   const settleHtml = html.slice(html.indexOf('id="settle-overlay"'), html.indexOf('</section>', html.indexOf('id="settle-overlay"')));
   assert.match(settleHtml, /id="settle-hero"/);
-  assert.match(settleHtml, /class="settle-hero-art" id="settle-hero-art" src=""/);
-  assert.match(settleHtml, /id="settle-hero-title"/);
-  assert.match(settleHtml, /id="settle-hero-score"/);
+  assert.match(settleHtml, /class="settle-plate" id="settle-plate" src=""/);
+  assert.match(settleHtml, /class="settle-score" id="settle-hero-score"/);
   assert.match(settleHtml, /id="settle-wait"/);
   assert.match(settleHtml, /id="btn-rematch">继续/);
   assert.doesNotMatch(settleHtml, /id="settle-results"|class="settle-rows"|头游|二游|三游|末游/);
-  assert.doesNotMatch(settleHtml, /id="btn-dissolve"/);
+  assert.doesNotMatch(settleHtml, /id="btn-dissolve"|settle-hero-title|settle-hero-art/);
   assert.match(ui, /const won = s\.winnerTeam === teamOf\(state\.localSeat\)/);
   assert.match(ui, /hero\.classList\.toggle\('win', won\)/);
   assert.match(ui, /hero\.classList\.toggle\('lose', !won\)/);
-  assert.match(ui, /art\.src = `assets\/components\/settle\/hero-\$\{won \? 'win' : 'lose'\}\.png`/);
-  assert.match(ui, /title\.textContent = won \? '胜利' : '失败'/);
+  assert.match(ui, /plate\.src = `assets\/components\/settle\/settle-plate-\$\{won \? 'win' : 'lose'\}\.png`/);
   assert.match(ui, /score\.textContent = `\$\{who\}得\$\{s\.levelUp \|\| 0\}分`/);
-  assert.match(styles, /\.settle-hero\.lose \.settle-hero-title \{[\s\S]*?color: #eaf4ff/);
-  assert.match(styles, /\.settle-hero\.lose \.settle-hero-score \{[\s\S]*?score-bar-lose\.png/);
-  assert.match(theme, /\.settle-hero-title \{ top: calc\(248 \* var\(--s\)\); font-size: calc\(64 \* var\(--s\)\)/);
-  assert.doesNotMatch(styles + theme, /result-win\.png|result-lose\.png/);
-  for (const f of ['hero-win.png', 'hero-lose.png', 'score-bar-win.png', 'score-bar-lose.png']) {
+  assert.match(styles, /\.settle-overlay \{[\s\S]*?table-bg-1334\.png/);
+  assert.match(styles, /\.settle-hero\.lose \.settle-score \{ left: 156px; color: #2b6fd0; \}/);
+  assert.match(theme, /\.settle-hero \{ width: calc\(770 \* var\(--s\)\); height: calc\(469\.5 \* var\(--s\)\); \}/);
+  assert.match(theme, /\.settle-score \{[\s\S]*?font-size: calc\(34 \* var\(--s\)\)/);
+  assert.doesNotMatch(styles + theme, /result-win\.png|result-lose\.png|settle-hero-title|settle-hero-art/);
+  for (const f of ['settle-plate-win.png', 'settle-plate-lose.png', 'score-bar-win.png', 'score-bar-lose.png']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'assets/components/settle', f)), f);
   }
+});
+
+test('结算继续：四家全部准备才开下一把，点过继续的人按钮消失', () => {
+  const game = read('js/game.js'), main = read('js/main.js');
+  const server = read('server/server.js'), ui = read('js/ui.js');
+  assert.match(game, /rematchReady: \[false, false, false, false\]/);
+  assert.match(game, /export function markRematchReady\(state, seat\)/);
+  assert.match(game, /export function allRematchReady\(state\)/);
+  assert.match(game, /s\.rematchReady = \[false, false, false, false\]/);
+  // 服务端：rematch 只登记准备，AI 自动准备，四家齐才 rematchSameRoom
+  assert.match(server, /if \(msg\.type === 'rematch'\)[\s\S]*?markRematchReady\(room\.state, seat\)[\s\S]*?room\.state\.seats\[i\]\?\.isAI[\s\S]*?allRematchReady\(room\.state\)/);
+  // 单机：点后先登记自己，AI 依次准备，全齐才开
+  assert.match(main, /setState\(markRematchReady\(state, state\.localSeat\)\)/);
+  assert.match(main, /if \(!allRematchReady\(state\)\) return;[\s\S]*?setState\(rematchSameRoom\(state\)\)/);
+  // UI：自己 ready 后隐藏按钮并显示已准备人数
+  assert.match(ui, /\$\('#btn-rematch'\)\?\.classList\.toggle\('hidden', mine\)/);
+  assert.match(ui, /已准备，等待其他玩家继续…/);
 });

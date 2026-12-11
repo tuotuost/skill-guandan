@@ -14,6 +14,7 @@ import {
   submitTribute, submitReturnTribute, runAITurn, runAITribute, rematchSameRoom,
   publicState, PHASE, cloneState, startMatch, finishSkillPickAndDeal,
   allSkillsPicked, applySkillAction as resolveSkillAction,
+  markRematchReady, allRematchReady,
 } from '../js/game.js';
 import { pickSkillGroup } from '../js/skills/engine.js';
 import {aiChoosePlay} from '../js/ai.js';
@@ -340,12 +341,24 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // 「继续」= 这一家准备好，不是立刻开下一把；四家全部准备好才发牌。
     if (msg.type === 'rematch') {
       const room = roomOf(playerId);
-      if (!room) return;
-      room.state = rematchSameRoom(room.state);
-      sendState(room);
-      pumpAI(room);
+      if (!room || room.state.phase !== PHASE.SETTLE) return;
+      const seat = findSeat(room, playerId);
+      if (seat < 0) return;
+      room.state = markRematchReady(room.state, seat);
+      // 房间里的 AI 座位无需点击，视为已准备。
+      for (let i = 0; i < 4; i++) {
+        if (room.state.seats[i]?.isAI) room.state.rematchReady[i] = true;
+      }
+      if (allRematchReady(room.state)) {
+        room.state = rematchSameRoom(room.state);
+        sendState(room);
+        pumpAI(room);
+      } else {
+        sendState(room);
+      }
       return;
     }
 
