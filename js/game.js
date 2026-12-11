@@ -91,23 +91,9 @@ export function fillAI(state) {
   return s;
 }
 
-/** Enter skill-pick before dealing. Call when host starts a match/hand. */
-export function startMatch(state, {withTribute = false} = {}) {
-  let s = cloneState(state);
-  s = beginSkillPick(s);
-  s.skills.withTribute = withTribute;
-  return s;
-}
-
-/** After all players picked skills → deal cards and enter play/tribute. */
-export function finishSkillPickAndDeal(state, { withTribute = state.skills?.withTribute || false } = {}) {
-  let s = cloneState(state);
-  if (!allSkillsPicked(s)) s = autoPickAllPending(s);
-  s = materializeInstances(s);
-  return startHand(s, { withTribute });
-}
-
-export function startHand(state, { withTribute = false } = {}) {
+/** 发牌并重置本局牌桌状态，但不决定阶段。
+ *  发牌在「选技能」之前完成，选完技能直接开打，不再重发（按住看到的手牌就是最终手牌）。 */
+export function dealHandForMatch(state) {
   let s = cloneState(state);
   // 上一局按掼蛋名次挣到的分数，在下一局发牌前加到每个人的累计分数上。
   if (s.pendingScores) {
@@ -130,6 +116,12 @@ export function startHand(state, { withTribute = false } = {}) {
   s.history = [];
   s.turnSerial = 0;
   if (s.skills) s.skills.activeUsedTurn = [null, null, null, null];
+  return s;
+}
+
+/** 实例化已选技能，然后进入出牌（或进贡）阶段；手牌保持发牌时的那一副。 */
+function beginHandPlay(state, { withTribute = false } = {}) {
+  let s = cloneState(state);
   // Points reset each hand; keep chosen group / rematerialize uses
   if (s.skills?.chosen?.every(Boolean)) {
     s = materializeInstances(s);
@@ -148,6 +140,26 @@ export function startHand(state, { withTribute = false } = {}) {
     s = afterDealSkills(s);
   }
   return s;
+}
+
+/** 开局：先发牌 → 再选技能 → 四家选完才开始对局。 */
+export function startMatch(state, {withTribute = false} = {}) {
+  let s = dealHandForMatch(state);
+  s = beginSkillPick(s);
+  s.skills.withTribute = withTribute;
+  return s;
+}
+
+/** 四家都选完技能：补选自动选择、实例化技能，然后进入出牌/进贡（不再发牌）。 */
+export function finishSkillPickAndDeal(state, { withTribute = state.skills?.withTribute || false } = {}) {
+  let s = cloneState(state);
+  if (!allSkillsPicked(s)) s = autoPickAllPending(s);
+  return beginHandPlay(s, { withTribute });
+}
+
+/** 兼容旧调用/回归用例：发牌并直接开打（不经过技能选择）。 */
+export function startHand(state, { withTribute = false } = {}) {
+  return beginHandPlay(dealHandForMatch(state), { withTribute });
 }
 
 export function seatName(state, seat) {

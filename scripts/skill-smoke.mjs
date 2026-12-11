@@ -87,6 +87,17 @@ test('pick rejects unavailable/repeated groups; AI chooses; own offers only', ()
   s=finishSkillPickAndDeal(s);
   assert.equal(s.phase,PHASE.PLAY);assert.ok(s.hands.every(h=>h.length===27));
 });
+test('先发牌再选技能，四家选完直接开始对局且手牌不重发', () => {
+  let s=startMatch(base());
+  assert.equal(s.phase,PHASE.SKILL_PICK);
+  assert.ok(s.hands.every(h=>h.length===27),'选技能前就已发牌');
+  const dealt=s.hands.map(h=>h.map(c=>c.id));
+  s=runAITurn(s);assert.equal(new Set(s.skills.chosen).size,4);
+  assert.deepEqual(s.hands.map(h=>h.map(c=>c.id)),dealt,'选技能过程不动手牌');
+  s=finishSkillPickAndDeal(s);
+  assert.equal(s.phase,PHASE.PLAY);
+  assert.deepEqual(s.hands.map(h=>h.map(c=>c.id)),dealt,'选完技能不重新发牌');
+});
 test('UI renders exactly two group cards and the unchanged original description',()=>{
   const old=globalThis.document;
   const node=()=>({children:[],dataset:{},classList:{add(){},remove(){},toggle(){}},appendChild(child){this.children.push(child);}});

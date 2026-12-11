@@ -788,6 +788,24 @@ test('四家回合倒计时用小鸡计时器 UI 且位置落在参考稿标注�
   assert.match(ui, /seat === active && seat !== state\.localSeat/);
 });
 
+test('先发牌再选技能，选择页按住可查看自己手牌', () => {
+  const game = read('js/game.js'), main = read('js/main.js'), theme = read('css/figma-theme.css'), ui = read('js/ui.js');
+  // 发牌拆成独立步骤：startMatch 先发牌再进技能选择，finishSkillPickAndDeal 不再发牌
+  assert.match(game, /export function dealHandForMatch\(state\)/);
+  assert.match(game, /export function startMatch[\s\S]*?let s = dealHandForMatch\(state\);[\s\S]*?s = beginSkillPick\(s\)/);
+  assert.match(game, /export function finishSkillPickAndDeal[\s\S]*?return beginHandPlay\(s, \{ withTribute \}\);\s*\}/);
+  assert.match(html, /id="btn-hold-table"/);
+  assert.match(html, /已发牌，四人都选完后开始对局/);
+  assert.match(theme, /\.skill-pick-peek \{[\s\S]*?btn-blue\.png/);
+  assert.match(theme, /#screen-table\.peek-only \{ pointer-events: none; \}/);
+  assert.match(main, /function setPeekTable\(on\)/);
+  assert.match(main, /if \(ui\.peekTable\) renderTable\(state, ui\);[\s\S]*?else renderSkillPick\(state, ui\)/);
+  assert.match(main, /hold\.addEventListener\('pointerdown'/);
+  assert.match(main, /window\.addEventListener\('pointerup', \(\) => setPeekTable\(false\)\)/);
+  assert.match(main, /if \(state\.phase !== PHASE\.SKILL_PICK && ui\.peekTable\)/);
+  assert.match(ui, /if \(state\.phase === PHASE\.SKILL_PICK\) \{ box\.classList\.remove\('show'\); return; \}/);
+});
+
 test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {
   const ui = read('js/ui.js'), theme = read('css/figma-theme.css');
   assert.match(ui, /function flashCenterPrompt\(state\)/);

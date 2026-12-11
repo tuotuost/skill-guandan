@@ -11,7 +11,7 @@ npm start
 
 本机打开：**http://127.0.0.1:3080**。服务监听 `0.0.0.0:3080`，支持同局域网访问；端口可用环境变量 `PORT` 覆盖。
 
-创建房间 → 其他玩家按房间号加入（空位可补人机）→ 开始对局 → 选择技能组 → 发牌开打。
+创建房间 → 其他玩家按房间号加入（空位可补人机）→ 开始对局（**立即发牌**）→ 选择技能组（可按住「按住查看牌局」看自己手牌）→ 四家选完开始出牌。
 
 局域网完整步骤见 [docs/lan-play.md](docs/lan-play.md)。
 
@@ -42,7 +42,9 @@ npm start
 
 - 仅保留用户设计的 **技能组1～技能组9**，名称与描述使用原始规则。
 - **每局**随机从9组中抽8组，四人各获得2个不同候选，二选一；候选不会跨玩家重复。
-- 每人30秒选择；AI自动选组，超时由系统补选，全部选完后发牌。
+- **顺序改为「先发牌 → 再选技能 → 才开打」**：`dealHandForMatch()` 抽出发牌与牌桌重置，`startMatch()` 先发牌再 `beginSkillPick()`；`finishSkillPickAndDeal()` 只做补选、技能实例化和 `beginHandPlay()`（进贡/出牌），**不再发牌**，按住看到的手牌就是最终手牌。`startHand()` 仍保留为「发牌后直接开打」的兼容入口（回归用例在用）。
+- 每人30秒选择；AI自动选组，超时由系统补选，全部选完后进入出牌阶段。
+- **按住查看牌局**：选择技能页右下角 `#btn-hold-table`（蓝色胶囊），`pointerdown`/触摸按住时 `setPeekTable(true)` 临时 `renderTable()` 显示牌桌与自己的手牌，`pointerup`/`pointercancel`/窗口失焦立即回到选择技能页；只切渲染视图、不改 `state.phase`，选技能倒计时与联机广播照常推进（按住时状态刷新仍停在牌桌视图，`#screen-table.peek-only` 保证纯查看不接管选牌/出牌；离开 SKILL_PICK 自动解除）。
 - 下一局重新抽组；级别与进贡流程保留，技能次数和点数每局重置。
 - 所有玩家出牌、开局选技能、技能确认均为30秒；AI每次出牌/过牌前从3～10秒整数区间均匀随机等待。
 - 技能确认期间暂停普通出牌倒计时；同一回合获得新牌不会重置计时。联机超时由服务端统一处理，避免浏览器重复托管动作。
@@ -85,7 +87,7 @@ npm start
 ### 对局 HUD 组件（Figma「组件 / 牌面&对局」`63-1342`）
 - `assets/components/` 是该画布导出的真实组件：`topbar-wide.png`（更多、我方A/对方A、目标过6、站起/观战/规则/对局、16:30）、`action-{pass,hint,play}.png`（`hint`/`play` 来自 `btn_5号(对局)` `1131:43396` 的原始导出）、`timer-real.png` 小鸡计时器（Figma `1008:52314` 的原始 RECTANGLE 填充，数字由实时计时器覆盖，不再用截图裁图）、`btn-{restore,sort,chat}.png`、`tips-bg-{plate,weak}.png` 弱提示底板与星纹、`table-logo.png` 中央字标、`straight-flush-label.png` 同花顺花色、`btn-blue-base.png`/`btn-icon-sort.png` 自主理按钮皮，以及 `fx/` 七张牌型动画徽章与七套 `fx-*-default.png` 出牌特效。
 - **四家头像组已拆成「干净素材 + 实时 DOM 文字」**：头像统一用 `932:1745`（`avatar-common.png`），**头像框按用户要求整个删除**（`avatar-frame.png` 及 `.hud-frame` DOM/CSS 全删），四家只剩 98×98 头像本体。队友与对手标识都用同一相对头像偏移（art `+14 / +63`），正好贴在头像可见区左下角。字号：名称 20px（合适，保持）、头衔 11px、`分` icon 20px、分数数字 18px。房/首缩小到 18×19、放在头像可见区右上方（`left:66 / top:16、37`）不越出头像。我方「剩X张」放到名称黑框右方、底边与之齐平。队友标识是 `1008:41739` 蓝色底板、对手标识是 `1008:48045` **红色**底板（`tag-opp.png`）；名称/分数黑框来自 `1008:47700`/`1008:47702`（黑色 20% 圆角底板，`hud-info-plate.png` + `hud-score-plate.png`），拆分时漏掉现已加回；四家黑框整体等比缩成 **86×72**（上下不超出可见头像约 72 高的上下沿），`align-items/justify-content/text-align:center` 全部居中；`z-index:1` 低于手牌 `.hand-groups` 的 `z-index:4`，手牌会盖住名称框。横向座位（队友/我方）与可见头像上沿对齐，水平间隙 14px；竖排对手的黑框紧贴头像下沿（`top:100`），不再与头像重叠。`剩X张` 分区：我方在名称框右方底对齐、队友在头像下方、两名对手在黑框下方；**队友那块被中央提示底板盖住是符合预期的**，不做额外层级抬升。其余底板分别是 `1008:41754` 剩X张（`badge-remain.png`）、`1008:48214` 房（`badge-host.png`）、`949:9770` 首（`badge-first.png`）、`1001:32840` 头衔（`badge-title.png`）、`1008:46343` 分（`icon-fen.png`）、`1008:41739`/`1008:48043` 队友/对手（`tag-{team,opp}.png`）。旧的四张整组复合 PNG、烘焙「剩7张」的 `icon-remain.png`、抗贡小牌（`1008:48206`）全部删除；**任何可配置文字都不再写进位图**，由 `renderSeat()` 实时写 `.hud-name` / `.hud-points` / `.hud-tag` / `.hud-host` / `.hud-first` / `.hud-remain-num`。
-- **头像组条件显示**：玩家名字取 `seatName(state, seat)`（外部玩家真实昵称）；每人分数 `state.scoresBySeat` 默认 0；`房` 仅 `seats[seat].isHost` 为真时显示；`首` 仅本局首出座位 `state.firstLead` 显示；`剩X张` 仅当该玩家手牌数 ≤10 时显示，X 为实时手牌数（`count > 10` 隐藏）。分数按掼蛋名次 `RANK_SCORE = [3,2,1,0]`（头游/二游/三游/末游）在 `finishHand()` 生成 `pendingScores`，**在下一把 `startHand()` 发牌前**累加到 `scoresBySeat`。
+- **头像组条件显示**：玩家名字取 `seatName(state, seat)`（外部玩家真实昵称）；每人分数 `state.scoresBySeat` 默认 0；`房` 仅 `seats[seat].isHost` 为真时显示；`首` 仅本局首出座位 `state.firstLead` 显示；`剩X张` 仅当该玩家手牌数 ≤10 时显示，X 为实时手牌数（`count > 10` 隐藏）。分数按掼蛋名次 `RANK_SCORE = [3,2,1,0]`（头游/二游/三游/末游）在 `finishHand()` 生成 `pendingScores`，**在下一把 `dealHandForMatch()` 发牌时**累加到 `scoresBySeat`。
 - **没有实现逻辑的功能只做显示**：站起/观战/规则/对局/更多/聊天/目标过6/段位/豆子/剩7张均为背景图或伪元素，不绑事件；`聊天` 用 `.tool-bar::after` 单独显示。真实功能按钮（`查看技能组`、`解散房间`、`恢复`、`一键理`、`自主理`、`不出`、`提示`、`出牌`、实时计时器）DOM 与交互全部保留，只把文字/底图换成组件稿（`font-size:0; color:transparent` 让 PNG 的描边文字显示）。
 - 头像组的昵称/张数/分数不再是静态美术，全部是实时 DOM（见上）。中央提示条用「tips / 弱提示」`2403:8922` 的渐变底板 `2403:8923`（`tips-bg-plate.png`）加星纹层 `2403:8924`（`tips-bg-weak.png`）叠成，**不含该组件的示例文字「成功发送招募信息~」**（`2403:8928`），上面叠项目自己的状态文字（白色粗体+黑描边）。**弃牌库、背景里的级牌标签、分数信息已移除**；牌面自身的 `.level-mark`「级/配」角标保留。
 - **中央房间信息是实时文字**（`.room-info`）：设计稿 `1011:13941` 的两行 TEXT（20px、黑 25% 透明度、`复制` 带 `1011:13944` 的青色下划线）用 DOM 重现，模式写死为「技能」，房间号由 `renderTable()` 每次把 `state.roomId` 写进 `#room-info-num`，所以建房/加入/重连后都会实时变化。

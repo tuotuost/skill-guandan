@@ -1306,6 +1306,21 @@
     font-size: calc(24 * var(--s)); line-height: 1.6; margin-bottom: calc(14 * var(--s));
   }
   .skill-pick-status { font-size: calc(20 * var(--s)); margin-top: calc(22 * var(--s)); }
+  /* 按住查看牌局：不占内容流，固定在面板右下；按住时临时切到牌桌看自己已发到的手牌 */
+  .skill-pick-peek {
+    position: absolute;
+    right: calc(30 * var(--s)); bottom: calc(24 * var(--s));
+    width: calc(210 * var(--s)); height: calc(60 * var(--s));
+    padding: 0; border: 0; border-radius: calc(30 * var(--s));
+    background: url('../assets/btn-blue.png') center / 100% 100% no-repeat;
+    color: #fff;
+    font: 700 calc(24 * var(--s)) var(--font-popup-text);
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
+    box-shadow: none; cursor: pointer; z-index: 3;
+    touch-action: none; user-select: none;
+  }
+  .skill-pick-peek:active { transform: scale(0.96); }
+  #screen-table.peek-only { pointer-events: none; }
 
   /* 技能查看 / 本局技能组弹窗：顶部标题区固定，下面内容区独立滚动。
      内容滚上来被裁在内容区内，不会进入顶部红框区域；滚动条不显示。 */

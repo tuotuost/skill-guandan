@@ -64,10 +64,12 @@
     <section id="screen-skill-pick" class="screen skill-pick-screen hidden">
       <div class="skill-pick-panel">
         <h2>选择技能组</h2>
-        <p class="skill-pick-sub">9组随机抽8组 · 每人从2组中选1组 · 四人都选完后发牌</p>
+        <p class="skill-pick-sub">9组随机抽8组 · 每人从2组中选1组 · 已发牌，四人都选完后开始对局</p>
         <div class="skill-pick-timer" id="skill-pick-timer">30</div>
         <div class="skill-offer-row" id="skill-offer-row"></div>
         <div class="skill-pick-status" id="skill-pick-status"></div>
+        <!-- 按住临时切到牌桌查看自己已发到的手牌，松开回到选择技能页 -->
+        <button class="btn skill-pick-peek" id="btn-hold-table" type="button" title="按住查看牌局（松开返回）">按住查看牌局</button>
       </div>
     </section>
 

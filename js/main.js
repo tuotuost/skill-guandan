@@ -121,8 +121,30 @@ function refreshLobby() {
   renderLobby(rooms, { connected: net.connected });
 }
 
+/** 技能选择页按住按钮时临时切到牌桌查看自己已发到的手牌；松开即返回。
+ *  只换渲染视图，不改 state.phase，选技能倒计时与联机状态照常推进。 */
+function setPeekTable(on) {
+  const peeking = !!on;
+  if (ui.peekTable === peeking) return;
+  if (peeking && state.phase !== PHASE.SKILL_PICK) return;
+  ui.peekTable = peeking;
+  $('#screen-table')?.classList.toggle('peek-only', peeking);
+  if (peeking) {
+    renderTable(state, ui);
+    return;
+  }
+  ui.selected?.clear();
+  if (state.phase === PHASE.SKILL_PICK) renderSkillPick(state, ui);
+  else refresh();
+}
+
 function refresh() {
   ui.online = mode === 'online';
+  // 选技能阶段结束（超时/四家选完）时若还按着，必须解除只读视图，否则牌桌点不动。
+  if (state.phase !== PHASE.SKILL_PICK && ui.peekTable) {
+    ui.peekTable = false;
+    $('#screen-table')?.classList.remove('peek-only');
+  }
   if (mode !== 'online') syncTurnClock(state, localTurnClock);
   if (state.phase === PHASE.LOBBY && !state.roomId) {
     clearTurnTimer();
@@ -140,7 +162,9 @@ function refresh() {
   }
   if (state.phase === PHASE.SKILL_PICK) {
     clearTurnTimer();
-    renderSkillPick(state, ui);
+    // 按住查看牌局时状态广播不能把玩家强行拉回选择页
+    if (ui.peekTable) renderTable(state, ui);
+    else renderSkillPick(state, ui);
     scheduleSkillPickTimer();
     scheduleAI();
     maybeFinishSkillPick();
@@ -460,6 +484,20 @@ function dissolveRoom() {
 /* ---------- Buttons ---------- */
 
 function wire() {
+  // 按住查看牌局（pointer 事件同时覆盖鼠标与触屏；在牌桌上松开也能回到选择技能页）
+  const hold = $('#btn-hold-table');
+  if (hold) {
+    hold.addEventListener('pointerdown', (e) => { e.preventDefault(); setPeekTable(true); });
+    hold.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('pointerup', () => setPeekTable(false));
+    window.addEventListener('pointercancel', () => setPeekTable(false));
+    window.addEventListener('blur', () => setPeekTable(false));
+    hold.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setPeekTable(true); }
+    });
+    hold.addEventListener('keyup', () => setPeekTable(false));
+  }
+
   $('#btn-create').onclick = () => {
     syncPlayerName();
     if (net.connected) net.createRoom('A');

@@ -177,6 +177,8 @@ function flashCenterPrompt(state) {
   if (!box || !msg) return;
   const text = state.message || '';
   msg.textContent = text;
+  // 选技能阶段按住查看牌局时，不要把「从2组中选择1组技能」弹到牌桌上
+  if (state.phase === PHASE.SKILL_PICK) { box.classList.remove('show'); return; }
   const tributePhase = state.phase === PHASE.TRIBUTE || state.phase === PHASE.RETURN_TRIBUTE;
   if (tributePhase) {
     // 进贡提示常驻，避免玩家看不到「只能选最大的牌」等规则。
