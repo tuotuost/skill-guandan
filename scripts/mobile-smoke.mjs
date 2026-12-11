@@ -816,6 +816,10 @@ test('查看技能组：逐条「图标 + 描述 + 剩余次数」自适应排�
   assert.match(ui, /body\.appendChild\(buildSkillDescItem\(state, seat, sk, sk\.id === skillId\)\)/);
   assert.match(ui, /\$\('#skill-desc-meta'\)\.textContent = ''/);
   assert.match(theme, /\.skill-desc-item \{[\s\S]*?display: flex; align-items: center;[\s\S]*?gap: calc\(22 \* var\(--s\)\)/);
+  // 被点的技能不再套色块，只用淡蓝细分割线分隔
+  assert.match(theme, /\.skill-desc-item \{[\s\S]*?border-bottom: calc\(1 \* var\(--s\)\) solid rgba\(60,110,190,\.18\)/);
+  assert.match(theme, /\.skill-desc-item\.current \{ background: none; \}/);
+  assert.doesNotMatch(theme, /\.skill-desc-item\.current \{ background: rgba/);
   assert.match(theme, /\.skill-desc-text \{[\s\S]*?color: #20395f/);
   assert.match(theme, /\.skill-desc-meta \{[\s\S]*?color: #1d63b8/);
 });

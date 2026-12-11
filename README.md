@@ -162,7 +162,7 @@ npm run test:timing:lan
 ### 技能查看 / 本局技能组弹窗
 - **顶部红框区固定 + 弹窗高度自适应**：`.skill-modal-card` 是 980px 宽、`height:auto` / `min-height:240*s` / `max-height:640*s` 的 flex 列容器（`overflow:hidden`），条目少时跟着收缩不留空白（单技能 240px、双技能约 349px），四家总览才到 640px 上限；标题（42px，贴顶 `margin-top:2*s`）与右上角关闭按钮都不随内容滚动；下面 `.skill-modal-scroll` 才是内容区（`flex:1; min-height:0; overflow-y:auto`），内容滚上来被裁在内容区内，不会进入顶部标题区。
 - 不显示滚动条（`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`），内容仍可滚动。
-- **逐条排版（参考技能组信息稿）**：`showSkillDesc()` / `showAllSkillGroups()` 共用一个 `buildSkillDescItem()`，每条技能是「圆形透明徽章 84px + 原始描述 22px + 蓝色 `主动/被动 · 剩余 x/y` 19px」的 `.skill-desc-item`，被点击的技能有淡蓝高亮；标题统一为 `名字（自己/队友/对手） · 技能组N`，次数不再挤成一行说明。总览沿用同一套条目（图标 68px、描述 20px、次数 17px），按四家 `.skill-desc-group` 分组。
+- **逐条排版（参考技能组信息稿）**：`showSkillDesc()` / `showAllSkillGroups()` 共用一个 `buildSkillDescItem()`，每条技能是「圆形透明徽章 84px + 原始描述 22px + 蓝色 `主动/被动 · 剩余 x/y` 19px」的 `.skill-desc-item`，条目之间只用一条 `1px` 淡蓝细分割线（`rgba(60,110,190,.18)`）分隔，被点击的技能不再套淡蓝色圆角框（原色块太突兀）；标题统一为 `名字（自己/队友/对手） · 技能组N`，次数不再挤成一行说明。总览沿用同一套条目（图标 68px、描述 20px、次数 17px），按四家 `.skill-desc-group` 分组。
 
 ### 局内技能使用界面（参考「技能组7」交互稿）
 - `.skill-confirm-title` 绝对定位贴弹窗最顶部并放大到 36px（蓝 `#234a86`），与标题条独立，不占用内容流。

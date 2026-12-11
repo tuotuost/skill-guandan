@@ -1332,10 +1332,10 @@
     display: flex; align-items: center;
     gap: calc(22 * var(--s));
     padding: calc(13 * var(--s)) calc(8 * var(--s));
-    border-radius: calc(10 * var(--s));
+    /* 用一条淡蓝细分割线区分技能，不再给被点的技能套淡蓝色圆角框（太突兀） */
+    border-bottom: calc(1 * var(--s)) solid rgba(60,110,190,.18);
   }
-  .skill-desc-item.current { background: rgba(90, 150, 230, 0.16); }
-  .skill-desc-item + .skill-desc-item { border-top: calc(1 * var(--s)) solid rgba(60,110,190,.18); }
+  .skill-desc-item.current { background: none; }
   .skill-desc-art {
     width: calc(84 * var(--s)); height: calc(84 * var(--s));
     flex: 0 0 auto; object-fit: contain;
