@@ -267,7 +267,8 @@ wss.on('connection', (ws) => {
       const room = roomOf(playerId);
       if (!room) return;
       const seat = findSeat(room, playerId);
-      if (seat !== 0) return send(ws, { type: 'error', message: '仅房主可开始' });
+      // 房主可能已转移（原房主离房），按 isHost 判定而不是固定座位 0。
+      if (!room.state.seats[seat]?.isHost) return send(ws, { type: 'error', message: '仅房主可开始' });
       room.state = fillAI(room.state);
       // map bot seats
       room.state.seats.forEach((p, i) => {

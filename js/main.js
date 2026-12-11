@@ -512,6 +512,8 @@ function wire() {
   };
 
   $('#btn-start').onclick = () => {
+    // UI 已置灰，这里再挡一道：联机时非房主不能靠脚本/消息触发开局。
+    if (!state.seats[state.localSeat]?.isHost) return;
     if (mode === 'online') {
       net.startGame();
       return;

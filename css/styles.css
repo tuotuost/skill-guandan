@@ -188,6 +188,13 @@ html, body {
 }
 .btn:active { transform: scale(0.96); }
 .btn:disabled { opacity: 0.45; cursor: default; }
+/* 联机房间里只有房主能开局：非房主的开始按钮整体置灰，去掉发光/悬浮感 */
+#btn-start.not-host:disabled {
+  filter: grayscale(1);
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: not-allowed;
+}
 .btn-primary {
   background: linear-gradient(180deg, #ffd56a, #f0a020);
   color: #5a3a00;

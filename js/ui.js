@@ -125,7 +125,12 @@ export function renderRoomWait(state) {
     row.appendChild(slot);
   }
   const filled = state.seats.filter(Boolean).length;
-  $('#btn-start').disabled = filled < 4;
+  // 只有房主能开始对局：非房主的「开始对局」置灰，并给出原因提示。
+  const iAmHost = !!state.seats[state.localSeat]?.isHost;
+  const startBtn = $('#btn-start');
+  startBtn.disabled = filled < 4 || !iAmHost;
+  startBtn.title = iAmHost ? (filled < 4 ? '需补满四位玩家' : '开始对局') : '仅房主可开始对局';
+  startBtn.classList.toggle('not-host', !iAmHost);
   $('#btn-add-ai').disabled = filled >= 4;
 }
 

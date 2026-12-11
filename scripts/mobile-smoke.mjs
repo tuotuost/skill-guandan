@@ -219,6 +219,18 @@ test('mid-game dissolve is host-only, two-tap confirmed and kicks the whole room
   assert.match(mainSrc, /msg\?\.reason === 'dissolved'/);
 });
 
+test('房间内只有房主能开始对局，其他人的开始按钮置灰', () => {
+  assert.match(uiSrc, /const iAmHost = !!state\.seats\[state\.localSeat\]\?\.isHost/);
+  assert.match(uiSrc, /startBtn\.disabled = filled < 4 \|\| !iAmHost/);
+  assert.match(uiSrc, /startBtn\.classList\.toggle\('not-host', !iAmHost\)/);
+  assert.match(uiSrc, /startBtn\.title = iAmHost \?/);
+  assert.match(mainSrc, /if \(!state\.seats\[state\.localSeat\]\?\.isHost\) return;/);
+  // 服务端按 isHost 判断（房主可转移），不再固定 seat 0
+  assert.match(serverSrc, /if \(!room\.state\.seats\[seat\]\?\.isHost\) return send\(ws, \{ type: 'error', message: '仅房主可开始' \}\)/);
+  assert.doesNotMatch(serverSrc, /if \(seat !== 0\) return send\(ws, \{ type: 'error', message: '仅房主可开始' \}\)/);
+  assert.match(styles, /#btn-start\.not-host:disabled \{[\s\S]*?filter: grayscale\(1\)/);
+});
+
 test('table art layer scales against the 1334x750 canvas and the hand opens as a wall', () => {
   const theme = read('css/figma-theme.css');
   // One design pixel, so positions never drift apart when the window resizes.
