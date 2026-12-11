@@ -755,9 +755,9 @@ test('技能选择界面放大、约战广场三列房间卡片与图4工具栏�
   // 宽扁浮层：1240×286，卡片 586×170，文字同步缩小
   assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?font-size: calc\(40 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(586 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(26 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \.sk-line \{[\s\S]*?font-size: calc\(18 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(385 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(22 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \.sk-line \{[\s\S]*?font-size: calc\(16 \* var\(--s\)\)/);
   // 图3：左侧模式页签含「技能」，卡片网格固定 3 列，标题栏/详情按钮
   assert.match(html, /<button class="lobby-tab active">技能<\/button>/);
   assert.match(html, /<button class="lobby-tab" disabled title="Demo 技能掼蛋">转蛋<\/button>/);
@@ -796,17 +796,22 @@ test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   assert.match(game, /export function dealHandForMatch\(state\)/);
   assert.match(game, /export function startMatch[\s\S]*?let s = dealHandForMatch\(state\);[\s\S]*?s = beginSkillPick\(s\)/);
   assert.match(game, /export function finishSkillPickAndDeal[\s\S]*?return beginHandPlay\(s, \{ withTribute \}\);\s*\}/);
-  assert.match(html, /已发牌，四人都选完后开始对局/);
+  assert.match(html, /每人从3组中选1组 · 已发牌，四人都选完后开始对局/);
   // 牌桌常显 + 选择浮层，理牌按钮不失效
   assert.match(main, /renderTable\(state, ui\);[\s\S]{0,260}?syncArrangeButton\(\);[\s\S]{0,160}?renderSkillPick\(state, ui\);/);
   assert.match(ui, /export function renderSkillPick\(state, ui\) \{[\s\S]{0,120}?不再切全屏/);
   assert.doesNotMatch(ui, /export function renderSkillPick[\s\S]{0,120}?showScreen\('skill-pick'\)/);
   assert.match(theme, /\.skill-pick-screen \{[\s\S]*?pointer-events: none;/);
   assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(586 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(385 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
   // 弹窗顶边贴页面最顶部；闹钟换成小鸡计时器并放到弹窗下方居中空白带
   assert.match(theme, /\.skill-pick-panel \{[\s\S]*?top: 0; left: 50%;/);
   assert.match(theme, /top: calc\(390 \* var\(--s\)\);[\s\S]{0,320}?timer-real\.png/);
+  // 三选一、状态文案上移到弹窗上部、选技能时隐藏出牌按钮
+  assert.match(read('js/skills/catalog.js'), /shuffleIds\(picked, rng\)\.slice\(0, 3\)/);
+  assert.match(theme, /width: calc\(385 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-status \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(46 \* var\(--s\)\)/);
+  assert.match(uiSrc, /\$\('#btn-play'\)\.classList\.toggle\('hidden', state\.phase !== PHASE\.PLAY \|\| !isMine\)/);
   // 按住查看按钮、5 秒预览、预览顺延都已撤掉，计时回到 30 秒
   assert.doesNotMatch(html, /btn-hold-table/);
   assert.doesNotMatch(main, /setPeekTable|SKILL_PICK_INTRO_MS|PICK_PREVIEW_SECONDS/);

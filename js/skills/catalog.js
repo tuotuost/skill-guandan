@@ -46,8 +46,10 @@ export function shuffleIds(ids, rng = Math.random) {
   }
   return a;
 }
-/** Draw eight distinct groups out of nine; two offers per player, choose one. */
+/** Draw eight distinct groups out of nine; three offers per player, choose one.
+ *  Each seat gets three different groups; groups may repeat across seats since
+ *  4×3 = 12 offers but only 8 groups are in play. */
 export function dealSkillOffers(rng = Math.random) {
   const picked = shuffleIds(allGroupIds(), rng).slice(0, 8);
-  return Array.from({length: 4}, (_, seat) => picked.slice(seat * 2, seat * 2 + 2));
+  return Array.from({length: 4}, () => shuffleIds(picked, rng).slice(0, 3));
 }

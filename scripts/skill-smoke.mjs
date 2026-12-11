@@ -66,13 +66,16 @@ test('catalog: exactly nine groups and thirteen original descriptions, no duplic
   assert.equal(keys.length,13);assert.equal(new Set(keys).size,13);
   assert.equal(getGroup('G10'),null);
 });
-test('offers: draw eight distinct groups, two per seat; every group can be offered/omitted', () => {
+test('offers: draw eight distinct groups, three per seat; every group can be omitted', () => {
   const omitted=new Set();
   for(let seed=1;seed<=300;seed++) {
     const offers=dealSkillOffers(seeded(Math.imul(seed, 0x9e3779b9)));
-    assert.deepEqual(offers.map(x=>x.length),[2,2,2,2]);
-    assert.equal(new Set(offers.flat()).size,8);
-    omitted.add(SKILL_GROUPS.find(g=>!offers.flat().includes(g.id)).id);
+    assert.deepEqual(offers.map(x=>x.length),[3,3,3,3]);
+    assert.ok(offers.every(x=>new Set(x).size===3),'每家三个候选互不相同');
+    const flat=offers.flat();
+    assert.ok(flat.every(id=>SKILL_GROUPS.some(g=>g.id===id)));
+    assert.ok(new Set(flat).size<=8,'候选只能来自抽中的 8 组');
+    omitted.add(SKILL_GROUPS.find(g=>!flat.includes(g.id)).id);
   }
   assert.equal(omitted.size,9);
 });
@@ -82,8 +85,8 @@ test('pick rejects unavailable/repeated groups; AI chooses; own offers only', ()
   s=pickSkillGroup(s,0,s.skills.offered[0][0]).state;
   assert.ok(pickSkillGroup(s,0,s.skills.offered[0][1]).error);
   s=runAITurn(s);
-  assert.equal(new Set(s.skills.chosen).size,4);
-  assert.deepEqual(publicState(s,1).skills.offered[0],['???','???']);
+  assert.ok(s.skills.chosen.every(Boolean),'四家都已选完');
+  assert.deepEqual(publicState(s,1).skills.offered[0],['???','???','???']);
   s=finishSkillPickAndDeal(s);
   assert.equal(s.phase,PHASE.PLAY);assert.ok(s.hands.every(h=>h.length===27));
 });
@@ -92,22 +95,22 @@ test('先发牌再选技能，四家选完直接开始对局且手牌不重发',
   assert.equal(s.phase,PHASE.SKILL_PICK);
   assert.ok(s.hands.every(h=>h.length===27),'选技能前就已发牌');
   const dealt=s.hands.map(h=>h.map(c=>c.id));
-  s=runAITurn(s);assert.equal(new Set(s.skills.chosen).size,4);
+  s=runAITurn(s);assert.ok(s.skills.chosen.every(Boolean),'四家都已选完');
   assert.deepEqual(s.hands.map(h=>h.map(c=>c.id)),dealt,'选技能过程不动手牌');
   s=finishSkillPickAndDeal(s);
   assert.equal(s.phase,PHASE.PLAY);
   assert.deepEqual(s.hands.map(h=>h.map(c=>c.id)),dealt,'选完技能不重新发牌');
 });
-test('UI renders exactly two group cards and the unchanged original description',()=>{
+test('UI renders exactly three group cards and the unchanged original description',()=>{
   const old=globalThis.document;
   const node=()=>({children:[],dataset:{},classList:{add(){},remove(){},toggle(){}},appendChild(child){this.children.push(child);}});
   const nodes=new Map(['#skill-offer-row','#skill-pick-timer','#skill-pick-status','#skill-desc-panel','#skill-desc-title','#skill-desc-body','#skill-desc-meta'].map(id=>[id,node()]));
   globalThis.document={querySelector:id=>nodes.get(id),querySelectorAll:()=>[],createElement:node};
   try {
-    let s=startMatch(base());s.skills.offered[0]=['G01','G02'];
+    let s=startMatch(base());s.skills.offered[0]=['G01','G02','G03'];
     renderSkillPick(s,{skillPickSecondsLeft:30});
-    const cards=nodes.get('#skill-offer-row').children;assert.equal(cards.length,2);
-    for(let i=0;i<2;i++)for(const sk of getGroup(s.skills.offered[0][i]).skills)assert.ok(cards[i].innerHTML.includes(escapeHtml(sk.text)));
+    const cards=nodes.get('#skill-offer-row').children;assert.equal(cards.length,3);
+    for(let i=0;i<3;i++)for(const sk of getGroup(s.skills.offered[0][i]).skills)assert.ok(cards[i].innerHTML.includes(escapeHtml(sk.text)));
     s=base();showSkillDesc(s,0,'G01b');
     // 查看面板改成「图标 + 原文描述 + 剩余次数」的逐条自适应排版
     assert.match(nodes.get('#skill-desc-title').textContent,/人机1（自己） · 技能组1/);
@@ -338,7 +341,7 @@ test('queued human/AI prompts renew deadlines and advance the held turn only aft
 test('next hand redraws skill offers before tribute, preserves levels and refreshes uses',()=>{
   let s=base();s.phase=PHASE.SETTLE;s.level.us='7';s.bankLevel='7';
   s.settlement={matchOver:false};s.tributeState={pending:[{from:1,to:0}],steps:[{from:1,to:0,card:null}],firstLead:0};
-  s=rematchSameRoom(s);assert.equal(s.phase,PHASE.SKILL_PICK);assert.deepEqual(s.skills.offered.map(x=>x.length),[2,2,2,2]);assert.equal(s.level.us,'7');
+  s=rematchSameRoom(s);assert.equal(s.phase,PHASE.SKILL_PICK);assert.deepEqual(s.skills.offered.map(x=>x.length),[3,3,3,3]);assert.equal(s.level.us,'7');
   s=finishSkillPickAndDeal(s);assert.equal(s.phase,PHASE.TRIBUTE);assert.ok(s.skills.instances.every(Boolean));
 });
 test('40 seeded full AI hands finish without stalled prompts, illegal turns, resurrected players or duplicate card IDs',()=>{
@@ -346,7 +349,7 @@ test('40 seeded full AI hands finish without stalled prompts, illegal turns, res
   for(let seed=1;seed<=40;seed++)withSeed(seed,()=>{
     let s=startMatch(base());
     // Exercise all nine groups, not only the AI's favorite offers.
-    s.skills.offered=Array.from({length:4},(_,seat)=>['G'+String((seed+seat)%9+1).padStart(2,'0'),'G'+String((seed+seat+4)%9+1).padStart(2,'0')]);
+    s.skills.offered=Array.from({length:4},(_,seat)=>['G'+String((seed+seat)%9+1).padStart(2,'0'),'G'+String((seed+seat+4)%9+1).padStart(2,'0'),'G'+String((seed+seat+7)%9+1).padStart(2,'0')]);
     for(let seat=0;seat<4;seat++)s=pickSkillGroup(s,seat,s.skills.offered[seat][0]).state;
     s.skills.chosen.forEach(id=>coverage.add(id));s=finishSkillPickAndDeal(s);
     let steps=0;

@@ -240,7 +240,8 @@ export function renderTable(state, ui) {
   $('#btn-play').disabled = !isMine || blocked;
   $('#btn-pass').disabled = !canPass;
   $('#btn-hint').disabled = !isMine || blocked;
-  $('#btn-play').classList.toggle('hidden', !isMine && state.phase === PHASE.PLAY);
+  // 选技能阶段牌桌只是背景，不能露出「出牌」按钮；进贡阶段的进贡/还贡按钮在下方另行覆盖。
+  $('#btn-play').classList.toggle('hidden', state.phase !== PHASE.PLAY || !isMine);
   $('#btn-pass').classList.toggle('hidden', !isMine);
   $('#btn-hint').classList.toggle('hidden', !isMine);
 

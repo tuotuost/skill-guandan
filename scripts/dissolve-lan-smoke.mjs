@@ -80,7 +80,7 @@ try {
 
   // Start a real game and move into the play phase.
   clients[0].ws.send(JSON.stringify({type: 'start_game'}));
-  await wait(() => clients.every(c => c.state?.phase === 'skill_pick' && c.state.skills.offered[c.localSeat]?.length === 2), 'start_game');
+  await wait(() => clients.every(c => c.state?.phase === 'skill_pick' && c.state.skills.offered[c.localSeat]?.length === 3), 'start_game');
   for (const c of clients) {
     const group = c.state.skills.offered[c.localSeat][0];
     c.ws.send(JSON.stringify({type: 'game_action', action: 'skill_pick', groupId: group}));

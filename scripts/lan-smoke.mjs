@@ -69,7 +69,7 @@ try {
   sessions[0].ws.send(JSON.stringify({type:'start_game'}));
   await wait(()=>sessions.every(x=>x.state?.phase==='skill_pick'),'start');
   const offers=sessions.map((x,i)=>x.state.skills.offered[i]);
-  assert.ok(offers.every(x=>x.length===2));assert.equal(new Set(offers.flat()).size,8);
+  assert.ok(offers.every(x=>x.length===3));assert.ok(new Set(offers.flat()).size<=8);
   for(let i=0;i<4;i++) {
     assert.ok(sessions[i].state.skills.offered.filter((_,j)=>j!==i).every(x=>x.every(id=>id==='???')));
     const groupId=offers[i].find(id=>id==='G02') || offers[i].find(id=>['G06','G07','G08','G09'].includes(id)) || offers[i][0];
@@ -115,7 +115,7 @@ try {
   console.log('PASS: '+effectIds.size+' unique skill animations; every client hand view matches card IDs; felt card faces public for all clients; same-length changes='+sameLengthChanges);
   sessions[0].ws.send(JSON.stringify({type:'rematch'}));
   await wait(()=>sessions.every(x=>x.state.phase==='skill_pick'),'rematch');
-  assert.ok(sessions.every((x,i)=>x.state.skills.offered[i].length===2));
+  assert.ok(sessions.every((x,i)=>x.state.skills.offered[i].length===3));
   console.log('PASS: next hand returns to two-offer selection before tribute');
 } catch(e) {console.error(e.stack);process.exitCode=1;}
 finally {for(const {ws} of sessions)ws.close();}

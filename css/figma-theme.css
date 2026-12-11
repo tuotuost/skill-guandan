@@ -1320,15 +1320,21 @@
     width: 100%; gap: calc(18 * var(--s)); margin-top: 0;
     flex-wrap: nowrap; justify-content: center;
   }
+  /* 三选一：三张卡均分 1240 面板内容宽（385×3 + 18×2 = 1191） */
   .skill-offer-card {
-    width: calc(586 * var(--s)); min-height: calc(170 * var(--s));
-    padding: calc(16 * var(--s)); font-size: calc(18 * var(--s));
+    width: calc(385 * var(--s)); min-height: calc(170 * var(--s));
+    padding: calc(14 * var(--s)); font-size: calc(16 * var(--s));
   }
-  .skill-offer-card .gname { font-size: calc(26 * var(--s)); margin-bottom: calc(8 * var(--s)); }
+  .skill-offer-card .gname { font-size: calc(22 * var(--s)); margin-bottom: calc(6 * var(--s)); }
   .skill-offer-card .sk-line {
-    font-size: calc(18 * var(--s)); line-height: 1.5; margin-bottom: calc(6 * var(--s));
+    font-size: calc(16 * var(--s)); line-height: 1.4; margin-bottom: calc(5 * var(--s));
   }
-  .skill-pick-status { font-size: calc(15 * var(--s)); margin-top: calc(10 * var(--s)); }
+  /* 状态文案移到弹窗上部右侧，不再被长卡片挤出底板、也不压操作条 */
+  .skill-pick-status {
+    position: absolute; right: calc(26 * var(--s)); top: calc(46 * var(--s));
+    margin: 0; font-size: calc(15 * var(--s)); white-space: nowrap;
+    text-align: right; z-index: 2;
+  }
 
   /* 技能查看 / 本局技能组弹窗：顶部标题区固定，下面内容区独立滚动。
      内容滚上来被裁在内容区内，不会进入顶部红框区域；滚动条不显示。 */
