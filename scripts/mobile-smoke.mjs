@@ -810,7 +810,9 @@ test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   // 三选一、状态文案上移到弹窗上部、选技能时隐藏出牌按钮
   assert.match(read('js/skills/catalog.js'), /shuffleIds\(picked, rng\)\.slice\(0, 3\)/);
   assert.match(theme, /width: calc\(385 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-pick-status \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(46 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-status \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(56 \* var\(--s\)\)/);
+  // 标题(2..54) / 副标题·状态(56..76) / 卡片(80..250) 三条互不重叠
+  assert.match(theme, /padding: calc\(80 \* var\(--s\)\) calc\(24 \* var\(--s\)\) calc\(12 \* var\(--s\)\)/);
   assert.match(uiSrc, /\$\('#btn-play'\)\.classList\.toggle\('hidden', state\.phase !== PHASE\.PLAY \|\| !isMine\)/);
   // 按住查看按钮、5 秒预览、预览顺延都已撤掉，计时回到 30 秒
   assert.doesNotMatch(html, /btn-hold-table/);
@@ -877,10 +879,17 @@ test('查看技能组：逐条「图标 + 描述 + 剩余次数」自适应排�
   assert.match(theme, /\.skill-desc-meta \{[\s\S]*?color: #1d63b8/);
 });
 
-test('局内技能使用界面：标题贴顶放大、座位按钮放大、操作区加高、取消用蓝色按钮', () => {
+test('局内技能使用界面：描述/使用/按钮三区域自适应不重叠、按钮放大、取消用蓝色按钮', () => {
   const theme = read('css/figma-theme.css');
   const ui = read('js/ui.js');
-  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(4 \* var\(--s\)\); left: 50%;[\s\S]*?font-size: calc\(36 \* var\(--s\)\)/);
+  // 标题回到文档流，长标题换行时弹窗跟着增高，不再绝对定位压住卡牌区
+  assert.match(theme, /\.skill-confirm-box \{[\s\S]*?max-height: 88vh;[\s\S]*?gap: calc\(16 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?flex: 0 0 auto;[\s\S]*?font-size: calc\(36 \* var\(--s\)\)/);
+  assert.doesNotMatch(theme, /\.skill-confirm-title \{[\s\S]{0,220}?position: absolute/);
+  // 使用区独立滚动、选中卡不位移、tiny 卡文字不溢出
+  assert.match(theme, /\.skill-confirm-body \{[\s\S]*?max-height: calc\(300 \* var\(--s\)\)[\s\S]*?overflow-y: auto/);
+  assert.match(theme, /\.skill-confirm-body \.card\.selected, \.skill-confirm-body \.card\.tiny\.selected \{ transform: none; \}/);
+  assert.match(theme, /\.skill-confirm-body \.card\.tiny \.rank \{ font-size: calc\(11 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-confirm-seats \{[\s\S]*?gap: calc\(18 \* var\(--s\)\)/);
   assert.match(ui, /row\.className = 'skill-confirm-seats'/);
   assert.match(theme, /\.skill-confirm-body \.seat-chip \{[\s\S]*?min-width: calc\(140 \* var\(--s\)\); min-height: calc\(56 \* var\(--s\)\)[\s\S]*?font-size: calc\(24 \* var\(--s\)\)/);
