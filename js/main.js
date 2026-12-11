@@ -118,11 +118,15 @@ function syncGroupsFromHand() {
 
 function refreshLobby() {
   showScreen('lobby');
+  $('#screen-skill-pick')?.classList.add('hidden');
   renderLobby(rooms, { connected: net.connected });
 }
 
 function refresh() {
   ui.online = mode === 'online';
+  // 选技能浮层不属于 .screen，统一在这里按阶段纠正可见性，
+  // 避免理牌/提示等中途 renderTable() 把它挤掉，或离开阶段后残留在牌桌上。
+  $('#screen-skill-pick')?.classList.toggle('hidden', state.phase !== PHASE.SKILL_PICK);
   if (mode !== 'online') syncTurnClock(state, localTurnClock);
   if (state.phase === PHASE.LOBBY && !state.roomId) {
     clearTurnTimer();

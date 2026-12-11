@@ -810,6 +810,12 @@ test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   assert.doesNotMatch(theme, /skill-pick-peek|intro-preview|peek-only/);
   assert.match(read('js/skills/engine.js'), /s\.skills\.pickDeadline = Date\.now\(\) \+ PICK_SECONDS \* 1000;/);
   assert.match(ui, /if \(state\.phase === PHASE\.SKILL_PICK\) \{ box\.classList\.remove\('show'\); return; \}/);
+  // 选技能时点一键理/恢复会调 renderTable→showScreen('table')，浮层不能带 .screen
+  // 而被一起隐藏；可见性由 refresh 按阶段统一纠正，离开 SKILL_PICK 自动收起。
+  assert.match(html, /<section id="screen-skill-pick" class="skill-pick-screen hidden">/);
+  assert.doesNotMatch(html, /id="screen-skill-pick" class="screen /);
+  assert.match(main, /\$\('#screen-skill-pick'\)\?\.classList\.toggle\('hidden', state\.phase !== PHASE\.SKILL_PICK\)/);
+  assert.match(main, /function refreshLobby\(\) \{[\s\S]{0,120}?\$\('#screen-skill-pick'\)\?\.classList\.add\('hidden'\)/);
 });
 
 test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {

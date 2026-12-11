@@ -43,7 +43,7 @@ npm start
 - 仅保留用户设计的 **技能组1～技能组9**，名称与描述使用原始规则。
 - **每局**随机从9组中抽8组，四人各获得2个不同候选，二选一；候选不会跨玩家重复。
 - **顺序改为「先发牌 → 再选技能 → 才开打」**：`dealHandForMatch()` 抽出发牌与牌桌重置，`startMatch()` 先发牌再 `beginSkillPick()`；`finishSkillPickAndDeal()` 只做补选、技能实例化和 `beginHandPlay()`（进贡/出牌），**不再发牌**，选技能时看到的手牌就是最终手牌。`startHand()` 仍保留为「发牌后直接开打」的兼容入口（回归用例在用）。
-- **边看牌局边选技能**：SKILL_PICK 阶段 `refresh()` 仍 `renderTable()` 显示牌桌和手牌并 `syncArrangeButton()`（理牌可用），只在上方叠一条**宽扁浮层** `.skill-pick-screen`（`pointer-events:none` 的透明层）+ `.skill-pick-panel`（1240×286、顶边 y=44、底边 y=330），不遮挡 y≈363 起的手牌与 y≈697 的理牌按钮；`renderSkillPick()` 不再切全屏，只刷新浮层内容。离开 SKILL_PICK 时 `showScreen('table')` 自动隐藏浮层。
+- **边看牌局边选技能**：SKILL_PICK 阶段 `refresh()` 仍 `renderTable()` 显示牌桌和手牌并 `syncArrangeButton()`（理牌可用），只在上方叠一条**宽扁浮层** `.skill-pick-screen`（`pointer-events:none` 的透明层）+ `.skill-pick-panel`（1240×286、顶边 y=44、底边 y=330），不遮挡 y≈363 起的手牌与 y≈697 的理牌按钮；`renderSkillPick()` 不再切全屏，只刷新浮层内容。浮层**不带 `.screen` 类**（否则选技能时点「一键理／恢复／提示」触发 `renderTable()→showScreen('table')` 会把它一起隐藏，导致无法选技能），可见性由 `refresh()` 开头按 `state.phase` 统一 toggle，`refreshLobby()` 也显式收起；离开 SKILL_PICK 自动隐藏。
 - **已撤掉**「开局 5 秒牌局预览」「按住查看牌局」按钮与 6 秒截止时间顺延；`beginSkillPick()` 恢复 30 秒权威计时。每人30秒选择；AI自动选组，超时由系统补选，全部选完后进入出牌阶段。
 - 下一局重新抽组；级别与进贡流程保留，技能次数和点数每局重置。
 - 所有玩家出牌、开局选技能、技能确认均为30秒；AI每次出牌/过牌前从3～10秒整数区间均匀随机等待。

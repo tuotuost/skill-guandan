@@ -61,7 +61,9 @@
     </section>
 
     <!-- SKILL PICK -->
-    <section id="screen-skill-pick" class="screen skill-pick-screen hidden">
+    <!-- 浮层不属于 .screen：牌桌上的理牌/提示等操作会调 showScreen('table')，
+         不能让它们顺手把选技能浮层一起隐藏掉。可见性由 main.js refresh 统一控制。 -->
+    <section id="screen-skill-pick" class="skill-pick-screen hidden">
       <div class="skill-pick-panel">
         <h2>选择技能组</h2>
         <p class="skill-pick-sub">9组随机抽8组 · 每人从2组中选1组 · 已发牌，四人都选完后开始对局</p>
