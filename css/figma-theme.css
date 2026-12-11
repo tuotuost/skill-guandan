@@ -338,6 +338,9 @@
   /* 12px 覆盖（列步长 84 / 卡宽 96 ≈ 87.5%），flex gap 不能为负，
      所以用相邻组的负 margin 实现，同时把整面牌墙压回 1334 画布内。 */
   .hand-group + .hand-group { margin-left: calc(-12 * var(--s)); }
+  /* 默认状态按点数叠放：列数少但每列宽 96，步长压到 60 设计像素，
+     27 张牌（约 15 列）也能完整落在 980 宽的牌墙内，不再被右侧裁切。 */
+  .hand-groups.mode-none .hand-group + .hand-group { margin-left: calc(-36 * var(--s)); }
   .hand-group { gap: calc(1 * var(--s)); position: relative; }
   .hand-group .stack .card { box-shadow: none; }
   .hand-group .stack .card.selected { transform: translateY(calc(-18 * var(--s))); outline-width: calc(3 * var(--s)); }

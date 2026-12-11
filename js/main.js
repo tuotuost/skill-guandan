@@ -46,7 +46,7 @@ const ui = {
   selected: new Set(),
   pendingGainIds: new Set(),
   groups: null,
-  arrangeMode: 'auto', // none | auto | manual
+  arrangeMode: 'none', // none(默认叠放) | auto(一键理) | manual(自主理)
   oneClickDone: false, // 一键理 toggle: a second click restores all singles
   manualSpecs: [],
   turnSecondsLeft: null,
@@ -173,7 +173,7 @@ function maybeFinishSkillPick() {
   if (mode === 'online') return; // server deals
   const s = finishSkillPickAndDeal(state);
   ui.selected = new Set();
-  ui.arrangeMode = 'auto';
+  ui.arrangeMode = 'none';
   ui.groups = null;
   ui.skillDraft = {};
   setState(s);
@@ -408,7 +408,7 @@ function createLocalRoom() {
   mode = 'local';
   ui.selected = new Set();
   ui.groups = null;
-  ui.arrangeMode = 'auto';
+  ui.arrangeMode = 'none';
   setState(s);
   toast(`房间 ${id} 已创建`);
 }
@@ -526,7 +526,7 @@ function wire() {
     let s = fillAI(state);
     s = startMatch(s);
     ui.selected = new Set();
-    ui.arrangeMode = 'auto';
+    ui.arrangeMode = 'none';
     ui.groups = null;
     ui.skillDraft = {};
     setState(s);
@@ -888,7 +888,7 @@ function resetOnlineView() {
   cardEffects.reset(ui);
   ui.selected = new Set();
   ui.groups = null;
-  ui.arrangeMode = 'auto';
+  ui.arrangeMode = 'none';
   ui.skillDraft = {};
   clearHintMemory();
 }
@@ -905,7 +905,7 @@ function wireNet() {
     cardEffects.reset(ui);
     state = msg.state;
     state.localSeat = msg.localSeat ?? state.localSeat;
-    ui.arrangeMode = 'auto';
+    ui.arrangeMode = 'none';
     syncGroupsFromHand();
     ui.selected = new Set();
     refresh();

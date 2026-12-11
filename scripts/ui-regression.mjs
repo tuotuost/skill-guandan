@@ -66,8 +66,9 @@ test('hand sync preserves valid selection and resets manual layout on a new deal
   const ui={arrangeMode:'manual',groups:reconcileHandGroups(before.hands[0],before.bankLevel),selected:new Set([keep.id])};
   syncHandView(before,after,ui);assert.deepEqual([...ui.selected],[keep.id]);
   const next=copy(after);next.skills.pickDeadline++;
-  // A new deal returns to the arranged 牌墙, matching the reference game.
-  syncHandView(after,next,ui);assert.equal(ui.arrangeMode,'auto');
+  // 新一局回到「默认叠放」状态，不自动一键理。
+  syncHandView(after,next,ui);assert.equal(ui.arrangeMode,'none');
+  assert.ok(ui.groups.every(g=>g.kind==='rank' && !g.label),'默认按点数叠放且无牌型标识');
 });
 
 test('player hint returns bombs even when AI deliberately preserves them',()=>{
@@ -328,6 +329,16 @@ test('一键理 keeps 自主理 groups and only auto-arranges the remaining card
   const synced=reconcileHandGroups(hand,'2','auto',out);
   assert.ok(synced.some(g=>g.source==='manual' && g.cards.length===5));
   assert.deepEqual(flat(synced).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
+});
+test('默认手牌按同点数叠放、无牌型标识，且不自动一键理',()=>{
+  const hand=cards('3','3','3','4','4','A','K','Q');
+  const g=defaultArrange(hand,'2');
+  assert.ok(g.length>1,'同点数牌应叠成多列');
+  assert.ok(g.every(x=>x.kind==='rank' && !x.label),'默认叠放不带任何标识');
+  assert.ok(g.every(x=>new Set(x.cards.map(c=>c.rank)).size===1),'每列只有一种点数');
+  assert.ok(g.every(x=>!isArrangedGroup(x)),'默认叠放不算理好的牌组');
+  assert.deepEqual(flat(g).map(c=>c.id).sort(),hand.map(c=>c.id).sort());
+  assert.equal(reconcileHandGroups(hand,'2','none',[]).every(x=>x.kind==='rank'),true);
 });
 test('一键理不会理出四连对/多连对，只出三连对 6 张',()=>{
   const hand=cards('3','3','4','4','5','5','6','6');

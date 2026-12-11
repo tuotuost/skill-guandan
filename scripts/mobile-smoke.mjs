@@ -240,9 +240,11 @@ test('table art layer scales against the 1334x750 canvas and the hand opens as a
   assert.match(theme, /url\('\.\.\/assets\/avatar-frame-white\.png'\)/);
   assert.match(theme, /url\('\.\.\/assets\/badge-rank\.png'\)/);
   assert.ok(html.indexOf('css/figma-theme.css') < html.indexOf('css/mobile.css'));
-  // The default hand view is the arranged 牌墙, not the flat unsorted row.
-  assert.match(mainSrc, /arrangeMode: 'auto'/);
-  assert.match(read('js/hand-view.js'), /if\(newHand\)\{ui\.arrangeMode='auto';ui\.groups=null;/);
+  // 默认手牌是「同点数叠放、无标识」，不自动一键理；列步长压到 60 保证整副牌显示完整。
+  assert.match(mainSrc, /arrangeMode: 'none', \/\//);
+  assert.match(read('js/hand-view.js'), /if\(newHand\)\{ui\.arrangeMode='none';ui\.groups=null;/);
+  assert.match(read('js/arrange.js'), /export function defaultArrange[\s\S]*?kind: 'rank'/);
+  assert.match(theme, /\.hand-groups\.mode-none \.hand-group \+ \.hand-group \{ margin-left: calc\(-36 \* var\(--s\)\)/);
   // 选牌后不再被牌墙裁切：overflow 必须是 visible，且留出抬起余量。
   assert.match(theme, /overflow: visible;/);
   assert.match(theme, /padding: calc\(30 \* var\(--s\)\)/);

@@ -31,7 +31,7 @@ export function syncHandView(before, after, ui) {
   const hand=after.hands?.[seat] || [];
   const newHand=before.roomId!==after.roomId || before.localSeat!==seat || before.skills?.pickDeadline!==after.skills?.pickDeadline;
   const changed=newHand || before.bankLevel!==after.bankLevel || handChanged(before.hands?.[before.localSeat],hand);
-  if(newHand){ui.arrangeMode='auto';ui.groups=null;ui.oneClickDone=false;}
+  if(newHand){ui.arrangeMode='none';ui.groups=null;ui.oneClickDone=false;}
   if(changed || !ui.groups)ui.groups=reconcileHandGroups(hand,after.bankLevel,ui.arrangeMode,ui.groups);
   const ids=new Set(hand.map(c=>c.id));
   ui.selected=new Set([...(ui.selected || [])].filter(id=>ids.has(id)));

@@ -21,13 +21,20 @@ export function sortHandDisplay(hand, levelRank) {
 }
 
 /**
- * Default unsorted layout: single horizontal stream, high→low.
- * Player must choose 一键理 or 自主理 to group.
+ * 默认手牌状态：相同点数的牌纵向叠成一列，高→低排列，**不加任何牌型标识**。
+ * kind:'rank' 不算「理好的牌组」，所以恢复/一键理不会把它当成组合牌型处理；
+ * 牌面自身的级牌、逢人配角标仍由 renderCard 负责。
  */
 export function defaultArrange(hand, levelRank) {
   const cards = sortHandDisplay(hand, levelRank);
   if (!cards.length) return [];
-  return [{ label: '', kind: 'singles', cards }];
+  const byRank = new Map();
+  for (const c of cards) {
+    const key = c.isJoker ? `joker-${c.rank}` : String(c.rank);
+    if (!byRank.has(key)) byRank.set(key, []);
+    byRank.get(key).push(c);
+  }
+  return [...byRank.values()].map((g) => ({ label: '', kind: 'rank', cards: g }));
 }
 
 /**
