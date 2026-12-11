@@ -1,4 +1,4 @@
-/** Real-clock multiplayer test: 30s turn limit, 30s selection, and AI 3-10s delay. */
+/** Real-clock multiplayer test: 30s turn limit, 30s selection, and AI fixed 2s delay. */
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import {randomUUID} from 'node:crypto';
@@ -48,8 +48,8 @@ async function aiDelay() {
   assert.equal(c.state.currentSeat,1);const count=c.state.history.length;
   await wait(c,()=>c.state.history.length>count,12000);
   const elapsed=Date.now()-before;
-  assert.equal(c.state.history[count].seat,1);assert.ok(elapsed>=3000 && elapsed<11000,'AI wait out of range: '+elapsed);
-  console.log('PASS: actual AI play/pass waits randomly in 3-10 seconds; measured='+elapsed+'ms');
+  assert.equal(c.state.history[count].seat,1);assert.ok(elapsed>=1800 && elapsed<4000,'AI wait out of range: '+elapsed);
+  console.log('PASS: actual AI play/pass waits about 2 seconds; measured='+elapsed+'ms');
 }
 async function selectionTimeout() {
   const c=await client();await send(c,{type:'create_room'});

@@ -47,6 +47,8 @@ export function createInitialState(opts = {}) {
     leadSeat: 0,
     firstLead: 0, // 本局首出座位（整局不变，供「首」标识使用）
     scoresBySeat: [0, 0, 0, 0], // 每人的累计分数，默认 0
+    headWins: [0, 0, 0, 0], // 每人拿到头游的局数（总结算「头游:N」）
+    handWins: [0, 0, 0, 0], // 每人所在队伍获胜的局数（总结算「胜局:N」）
     pendingScores: null, // 上一局结算出的分数，下一局开始前累加
     lastCombo: null,
     lastComboSeat: null,
@@ -334,6 +336,14 @@ function finishHand(s) {
   s.pendingScores = rankScores(settlement.finishOrder);
 
   const winTeam = settlement.winnerTeam;
+  // 总结算统计：本局头游次数与胜局数，四家各自累计。
+  s.headWins = s.headWins || [0, 0, 0, 0];
+  s.handWins = s.handWins || [0, 0, 0, 0];
+  const head = settlement.finishOrder?.[0];
+  if (head != null) s.headWins[head] = (s.headWins[head] || 0) + 1;
+  for (let seat = 0; seat < 4; seat++) {
+    if (teamOf(seat) === winTeam) s.handWins[seat] = (s.handWins[seat] || 0) + 1;
+  }
   if (winTeam === 0) {
     s.level.us = advanceLevel(s.level.us, settlement.levelUp);
     s.scores.us += 1;
@@ -489,6 +499,16 @@ export function runAITribute(state) {
   return s;
 }
 
+/** 总结算名次：按累计分数降序，平分时依次比胜局、头游次数，最后按座位稳定排序。 */
+export function finalRanking(state) {
+  // 最后一局的得分还在 pendingScores 里，下一把发牌时才累加，这里要一并算上。
+  const score = i => (state.scoresBySeat?.[i] || 0) + (state.pendingScores?.[i] || 0);
+  const wins = i => state.handWins?.[i] || 0;
+  const heads = i => state.headWins?.[i] || 0;
+  return [0, 1, 2, 3].sort((a, b) =>
+    score(b) - score(a) || wins(b) - wins(a) || heads(b) - heads(a) || a - b);
+}
+
 /** 结算页某一家点了「继续」：只登记准备状态，不立刻开下一把。 */
 export function markRematchReady(state, seat) {
   let s = cloneState(state);
@@ -510,6 +530,7 @@ export function rematchSameRoom(state) {
   if (s.settlement?.matchOver) {
     s.level = {us: '2', them: '2'}; s.bankLevel = '2'; s.playingTeam = 0;
     s.scores = {us: 0, them: 0}; s.scoresBySeat = [0, 0, 0, 0]; s.pendingScores = null; s.tributeState = null;
+    s.headWins = [0, 0, 0, 0]; s.handWins = [0, 0, 0, 0];
     return startMatch(s);
   }
   return startMatch(s, {withTribute: !!s.tributeState?.pending?.length});

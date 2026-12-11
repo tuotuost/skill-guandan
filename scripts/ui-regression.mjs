@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createCard, isWild, RANKS} from '../js/cards.js';
 import {analyzeCombo, canBeat, COMBO} from '../js/rules.js';
 import {aiChoosePlay} from '../js/ai.js';
-import {createInitialState, addAI, playCards, pass, publicState, PHASE, startHand, rankScores, RANK_SCORE, applySkillAction, resumeAfterSkillPrompt, markRematchReady, allRematchReady, rematchSameRoom} from '../js/game.js';
+import {createInitialState, addAI, playCards, pass, publicState, PHASE, startHand, rankScores, RANK_SCORE, applySkillAction, resumeAfterSkillPrompt, markRematchReady, allRematchReady, rematchSameRoom, finalRanking} from '../js/game.js';
 import {materializeInstances, afterPlaySkills, recordCardEffect, resolveSkillAction} from '../js/skills/engine.js';
 import {handChanged, handDelta, reconcileHandGroups, syncHandView} from '../js/hand-view.js';
 import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
@@ -511,4 +511,28 @@ test('结算继续：逐家登记准备，四家全齐才允许开下一把', ()
   const next = rematchSameRoom(s);
   assert.deepEqual(next.rematchReady, [false,false,false,false]);
   assert.notEqual(next.phase, PHASE.SETTLE);
+});
+
+test('获得牌在飞行演示消失的一瞬间就进入手牌，不等整批 stagger 结束',()=>withDoc({autoFinish:false},async doc=>{
+  const {before,after}=thirdLayer(),ui={};let updates=0;
+  const renderer=createCardEffectsRenderer({doc,renderCard,reducedMotion:false,onUpdate:()=>updates++});
+  renderer.ingest(before,after,ui);const playing=renderer.play(ui);
+  assert.equal(doc.animations.length,2);assert.equal(ui.pendingGainIds.size,2);
+  doc.animations[0].finish();await tick();
+  assert.equal(ui.pendingGainIds.size,1,'第一张飞完即放行，不等第二张');
+  assert.ok(updates>=1,'放行后立即重绘手牌');
+  doc.animations[1].finish();await playing;await tick();
+  assert.equal(ui.pendingGainIds.size,0);assert.equal(renderer.getPending(),0);
+}));
+
+test('过A总结算名次按累计分数、胜局、头游次数依次排序', () => {
+  const s=createInitialState({roomId:'final'});
+  s.scoresBySeat=[3,3,2,1];s.pendingScores=[1,0,0,0];s.handWins=[2,2,1,1];s.headWins=[1,0,2,0];
+  assert.deepEqual(finalRanking(s),[0,1,2,3],'分数含最后一局 pendingScores');
+  s.pendingScores=null;s.scoresBySeat=[3,3,3,3];s.handWins=[2,3,2,3];s.headWins=[1,1,1,1];
+  assert.deepEqual(finalRanking(s),[1,3,0,2],'同分比胜局');
+  s.handWins=[2,2,2,2];s.headWins=[0,3,1,2];
+  assert.deepEqual(finalRanking(s),[1,3,2,0],'同胜局比头游次数');
+  s.headWins=[0,0,0,0];
+  assert.deepEqual(finalRanking(s),[0,1,2,3],'完全一致按座位稳定排序');
 });

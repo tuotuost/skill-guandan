@@ -6,7 +6,7 @@ import {
   SUIT_SYMBOL, SUIT_COLOR, displayRank, isWild, isLevelCard,
   isLegalTributeCard, isLegalReturnTributeCard,
 } from './cards.js';
-import { levelView, seatName, teamOf, PHASE } from './game.js';
+import { levelView, seatName, teamOf, PHASE, finalRanking } from './game.js';
 import { findStraightFlushGroups, SF_SUITS } from './sf-legend.js';
 import { getGroup } from './skills/catalog.js';
 import { skillEligible } from './skills/engine.js';
@@ -302,8 +302,12 @@ export function renderTable(state, ui) {
     $('#btn-play').textContent = '出牌';
   }
 
+  // 过A后走总结算页（Figma 2011:18300），普通结算走小结算胜负页。
+  const isFinal = state.phase === PHASE.SETTLE && !!state.settlement?.matchOver;
+  $('#final-overlay')?.classList.toggle('hidden', !isFinal);
+  if (isFinal) renderFinalSettlement(state);
   const settle = $('#settle-overlay');
-  if (state.phase === PHASE.SETTLE && state.settlement) {
+  if (state.phase === PHASE.SETTLE && state.settlement && !isFinal) {
     settle.classList.remove('hidden');
     renderSettlement(state);
   } else {
@@ -400,22 +404,26 @@ export function renderSkillIcons(host, state, seat, ui, { compact }) {
   host.innerHTML = '';
   const inst = state.skills?.instances?.[seat];
   if (!inst?.skills?.length) return;
+  // 积累点数的技能组（G01/G02）右上角显示当前点数：初始 0，每获得 1 点实时 +1；
+  // 其它技能组仍显示剩余次数。点数消耗（stamp_buy）后角标同样跟着减少。
+  const pointGroup = inst.groupId === 'G01' || inst.groupId === 'G02';
+  const points = state.skills?.points?.[seat] ?? 0;
   inst.skills.forEach((sk, index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'skill-icon';
     const dead = sk.usesLeft != null && sk.usesLeft <= 0;
     if (dead) btn.classList.add('disabled');
-    const usesText = sk.usesLeft == null ? '∞' : String(sk.usesLeft);
+    const usesText = pointGroup ? String(points) : (sk.usesLeft == null ? '∞' : String(sk.usesLeft));
     // 参考布局：每个技能是圆形图标 + 下方「技能N」标签；compact 也显示标签，
     // 一个技能时容器仍居中，不会贴边。图标是透明圆形 PNG，次数仍是实时文字。
     const lab = compact ? `技能${index + 1}` : sk.name;
-    btn.innerHTML = `<img class="skill-art" src="${escapeHtml(skillArtUrl(sk.id))}" alt="" draggable="false"><span class="badge">${usesText}</span><span class="lab">${escapeHtml(lab)}</span>`;
+    btn.innerHTML = `<img class="skill-art" src="${escapeHtml(skillArtUrl(sk.id))}" alt="" draggable="false"><span class="badge${pointGroup ? ' point-badge' : ''}">${usesText}</span><span class="lab">${escapeHtml(lab)}</span>`;
     btn.dataset.skillId = sk.id;
     btn.dataset.seat = String(seat);
     btn.dataset.inspectOnly = seat !== state.localSeat ? '1' : '0';
     const used = sk.type === 'active' && state.currentSeat === seat && activeUsedThisTurn(state, seat);
-    btn.title = (inst.groupName || sk.name) + ' · 点击查看完整技能组' + (sk.type === 'active' ? ' · 每回合限1次' : '') + (used ? ' · 本回合已使用' : '');
+    btn.title = (inst.groupName || sk.name) + ' · 点击查看完整技能组' + (pointGroup ? ` · 当前点数${points}` : '') + (sk.type === 'active' ? ' · 每回合限1次' : '') + (used ? ' · 本回合已使用' : '');
     btn.setAttribute('aria-label', seatName(state, seat) + '的' + (inst.groupName || sk.name) + '：' + sk.text);
     if (used) btn.classList.add('turn-used');
 
@@ -702,6 +710,28 @@ export function renderHand(container, state, ui) {
     }
     container.appendChild(wrap);
   }
+}
+
+/** 过A总结算：按累计分数（含最后一局 pendingScores）→ 胜局 → 头游次数排序，
+ *  四张卡依次显示第1~4名、名字、+分数、头游数、胜局数，文字全实时 DOM。 */
+function renderFinalSettlement(state) {
+  const host = $('#final-cards');
+  if (!host) return;
+  host.innerHTML = '';
+  finalRanking(state).forEach((seat, idx) => {
+    const score = (state.scoresBySeat?.[seat] || 0) + (state.pendingScores?.[seat] || 0);
+    const card = document.createElement('div');
+    card.className = 'final-card';
+    card.innerHTML = `
+      <img class="card-plate" src="assets/components/final/rank-card.png" alt="" />
+      <img class="rank-art" src="assets/components/final/rank-${idx + 1}.png" alt="" />
+      <div class="final-avatar" style="background-image:url('assets/avatar-${seat + 1}.png')"></div>
+      <div class="final-name">${escapeHtml(seatName(state, seat))}</div>
+      <div class="final-score"><img src="assets/components/final/icon-fen.png" alt="" /><span>+${score}</span></div>
+      <div class="final-stat stat-head">头游:${state.headWins?.[seat] || 0}</div>
+      <div class="final-stat stat-wins">胜局:${state.handWins?.[seat] || 0}</div>`;
+    host.appendChild(card);
+  });
 }
 
 function renderSettlement(state) {

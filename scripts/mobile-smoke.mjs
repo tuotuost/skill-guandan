@@ -688,7 +688,7 @@ test('13 个技能各有透明圆形徽章，次数角标同风格且数字保�
   assert.match(ui, /export function skillArtUrl\(id\) \{[\s\S]*?sk-\$\{String\(id \|\| ''\)\.toLowerCase\(\)\}\.png/);
   assert.match(ui, /<img class="skill-art" src="\$\{escapeHtml\(skillArtUrl\(sk\.id\)\)\}"/);
   assert.doesNotMatch(ui, /btn\.style\.background = `radial-gradient/);
-  assert.match(ui, /<span class="badge">\$\{usesText\}<\/span>/);
+  assert.match(ui, /<span class="badge\$\{pointGroup \? ' point-badge' : ''\}">\$\{usesText\}<\/span>/);
   assert.match(ui, /art\.className = 'skill-desc-art';[\s\S]*?art\.src = skillArtUrl\(sk\.id\)/);
   assert.match(theme, /\.seat-skills \.skill-icon, \.my-skills \.skill-icon \{[\s\S]*?background: transparent;[\s\S]*?box-shadow: none;/);
   assert.match(theme, /\.skill-icon \.skill-art \{[\s\S]*?border-radius: 50%;/);
@@ -923,7 +923,9 @@ test('局内技能使用界面：描述/使用/按钮三区域自适应不重叠
   assert.match(theme, /\.skill-confirm-title \{[\s\S]*?flex: 0 0 calc\(78 \* var\(--s\)\);[\s\S]*?overflow: hidden;[\s\S]*?font-size: calc\(36 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-confirm-title\.long \{ font-size: calc\(30 \* var\(--s\)\); \}/);
   assert.match(theme, /\.skill-confirm-title\.xlong \{ font-size: calc\(25 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?border-bottom: calc\(1 \* var\(--s\)\) solid rgba\(70,120,200,\.22\)/);
+  // 描述区用和技能查看弹窗标题区同款的 Figma 标题条，不再自绘 CSS 渐变
+  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?popup-titlebar\.png'\) center \/ 100% 100% no-repeat/);
+  assert.doesNotMatch(theme, /\.skill-confirm-title \{[\s\S]{0,500}?linear-gradient/);
   assert.match(ui, /title\.classList\.toggle\('long', titleText\.length > 22/);
   assert.doesNotMatch(theme, /\.skill-confirm-title \{[\s\S]{0,220}?position: absolute/);
   // 使用区独立滚动、选中卡不位移、tiny 卡文字不溢出
@@ -994,4 +996,47 @@ test('结算继续：四家全部准备才开下一把，点过继续的人按�
   // UI：自己 ready 后隐藏按钮并显示已准备人数
   assert.match(ui, /\$\('#btn-rematch'\)\?\.classList\.toggle\('hidden', mine\)/);
   assert.match(ui, /已准备，等待其他玩家继续…/);
+});
+
+test('积累点数的技能组右上角角标初始 0、随点数实时变化', () => {
+  const ui = read('js/ui.js');
+  assert.match(ui, /const pointGroup = inst\.groupId === 'G01' \|\| inst\.groupId === 'G02'/);
+  assert.match(ui, /const points = state\.skills\?\.points\?\.\[seat\] \?\? 0/);
+  assert.match(ui, /const usesText = pointGroup \? String\(points\)/);
+  assert.match(ui, /class="badge\$\{pointGroup \? ' point-badge' : ''\}"/);
+  assert.match(ui, /pointGroup \? ` · 当前点数\$\{points\}`/);
+});
+
+test('过A总结算：Figma 分层素材 + 头游/胜局统计 + 第1~4名排序 + 两个按钮', () => {
+  const html = read('index.html'), ui = read('js/ui.js'), game = read('js/game.js');
+  const main = read('js/main.js'), server = read('server/server.js'), net = read('js/network.js');
+  const theme = read('css/figma-theme.css'), styles = read('css/styles.css');
+  assert.match(html, /id="final-overlay" class="final-overlay hidden"/);
+  assert.match(html, /id="btn-final-back"/);
+  assert.match(html, /id="btn-final-again"/);
+  assert.match(html, /id="final-cards"/);
+  assert.match(html, /class="final-title" src="assets\/components\/final\/final-title\.png"/);
+  assert.match(styles, /\.final-overlay \{[\s\S]*?final-bg\.png/);
+  for (const f of ['final-bg.png','final-title.png','rank-card.png','rank-1.png','rank-2.png','rank-3.png','rank-4.png','btn-again.png','btn-back.png','icon-fen.png']) {
+    assert.ok(fs.existsSync(path.join(ROOT,'assets/components/final',f)), f);
+  }
+  // 统计与排序都来自权威状态，文字全部实时 DOM
+  assert.match(game, /headWins: \[0, 0, 0, 0\]/);
+  assert.match(game, /handWins: \[0, 0, 0, 0\]/);
+  assert.match(game, /s\.headWins\[head\] = \(s\.headWins\[head\] \|\| 0\) \+ 1/);
+  assert.match(game, /s\.handWins\[seat\] = \(s\.handWins\[seat\] \|\| 0\) \+ 1/);
+  assert.match(game, /export function finalRanking\(state\)/);
+  assert.match(ui, /function renderFinalSettlement\(state\)/);
+  assert.match(ui, /finalRanking\(state\)\.forEach/);
+  assert.match(ui, /头游:\$\{state\.headWins\?\.\[seat\] \|\| 0\}/);
+  assert.match(ui, /胜局:\$\{state\.handWins\?\.\[seat\] \|\| 0\}/);
+  assert.match(ui, /rank-\$\{idx \+ 1\}\.png/);
+  assert.match(ui, /const isFinal = state\.phase === PHASE\.SETTLE && !!state\.settlement\?\.matchOver/);
+  assert.match(theme, /\.final-cards \{ gap: calc\(36 \* var\(--s\)\)/);
+  // 「再来一局」整局从头开始；「返回」退出房间
+  assert.match(main, /\$\('#btn-final-again'\)\.onclick/);
+  assert.match(main, /setState\(rematchSameRoom\(state\)\)[\s\S]{0,300}?btn-final-back|btn-final-again'\)\.onclick = \(\) => \{[\s\S]*?net\.newMatch\(\)/);
+  assert.match(main, /\$\('#btn-final-back'\)\.onclick[\s\S]*?net\.leaveRoom\(\)/);
+  assert.match(net, /newMatch\(\) \{[\s\S]*?type: 'new_match'/);
+  assert.match(server, /if \(msg\.type === 'new_match'\)[\s\S]*?rematchSameRoom\(room\.state\)/);
 });

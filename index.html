@@ -286,6 +286,16 @@
         </div>
       </div>
 
+      <!-- 过A后的总结算：Figma 2011:18300 结算背景 / 2011:18386 胜利顶部 /
+           四张第N名卡（2011:18320/18336/18352/18369 拆出的底板与艺术字）。
+           名次、名字、头游、胜局、分数全部实时 DOM；只做「再来一局」与左上角返回。 -->
+      <div id="final-overlay" class="final-overlay hidden">
+        <button class="final-back" id="btn-final-back" type="button" aria-label="返回并退出房间" title="返回并退出房间"></button>
+        <img class="final-title" src="assets/components/final/final-title.png" alt="" />
+        <div class="final-cards" id="final-cards"></div>
+        <button class="final-again" id="btn-final-again" type="button" aria-label="再来一局" title="再来一局"></button>
+      </div>
+
       <div id="settle-overlay" class="settle-overlay hidden">
         <div class="settle-panel">
           <!-- Figma「好友房小结算-胜利/失败」(2011:18625 / 2011:19104) 拆出的分层素材：

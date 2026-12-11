@@ -17,10 +17,10 @@ test('all turn, skill selection, and confirmation limits are 30 seconds',()=>{
   assert.ok(s.skills.pickDeadline>=before+30000 && s.skills.pickDeadline<=after+30000);
   assert.ok(s.message.includes('30秒'));
 });
-test('AI delay uniformly includes each integer second from 3 to 10',()=>{
+test('AI delay is a fixed 2 seconds for every turn',()=>{
   const delays=Array.from({length:8},(_,i)=>randomAITurnDelay(()=>i/8));
-  assert.deepEqual(delays,[3000,4000,5000,6000,7000,8000,9000,10000]);
-  assert.equal(randomAITurnDelay(()=>0),3000);assert.equal(randomAITurnDelay(()=>0.999999),10000);
+  assert.deepEqual(delays,[2000,2000,2000,2000,2000,2000,2000,2000]);
+  assert.equal(randomAITurnDelay(()=>0),2000);assert.equal(randomAITurnDelay(()=>0.999999),2000);
 });
 test('each player receives 30 seconds; hand changes cannot extend the current turn',()=>{
   const s=state(),clock=createTurnClock();syncTurnClock(s,clock,100);
@@ -42,18 +42,18 @@ test('new hand resets countdown even with identical first seat/history',()=>{
 });
 test('AI reschedules keep one random sample for the turn; subsequent turns draw again',()=>{
   const s=state(),clock=createAIClock();let calls=0;const rng=()=>{calls++;return 0.5;};
-  assert.equal(aiWaitForState(s,clock,1000,rng),7000);
-  assert.equal(aiWaitForState(s,clock,2000,rng),6000);assert.equal(calls,1);
-  assert.equal(aiWaitForState(s,clock,8000,rng),0);assert.equal(calls,1);
-  s.currentSeat=1;s.history.push({seat:0});assert.equal(aiWaitForState(s,clock,8000,rng),7000);assert.equal(calls,2);
+  assert.equal(aiWaitForState(s,clock,1000,rng),2000);
+  assert.equal(aiWaitForState(s,clock,2000,rng),1000);assert.equal(calls,1);
+  assert.equal(aiWaitForState(s,clock,3000,rng),0);assert.equal(calls,1);
+  s.currentSeat=1;s.history.push({seat:0});assert.equal(aiWaitForState(s,clock,8000,rng),2000);assert.equal(calls,2);
 });
 test('human turn schedules no AI action; pick/prompt interactions cannot use the old subsecond play timer',()=>{
   const s=state(),clock=createAIClock();s.seats[0].isAI=false;
   assert.equal(aiWaitForState(s,clock,1000),null);
-  s.currentSeat=1;assert.equal(aiWaitForState(s,clock,1000,()=>0),3000);
+  s.currentSeat=1;assert.equal(aiWaitForState(s,clock,1000,()=>0),2000);
   s.skills.prompt={seat:0,skillId:'G07a',deadline:50000};assert.equal(aiWaitForState(s,clock,2000),null);
   s.skills.prompt.seat=1;assert.equal(aiWaitForState(s,clock,2000),500);
-  s.skills.prompt=null;assert.equal(aiWaitForState(s,clock,2500,()=>0.999),10000);
+  s.skills.prompt=null;assert.equal(aiWaitForState(s,clock,2500,()=>0.999),2000);
 });
 test('opening gift and every active skill confirmation use 30-second deadlines',()=>{
   let s=state();s.skills.chosen=['G07',null,null,null];s=materializeInstances(s);

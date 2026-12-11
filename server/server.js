@@ -341,6 +341,15 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // 过A总结算的「再来一局」：整局从头开始（级数/分数/统计清零），不需要四家准备。
+    if (msg.type === 'new_match') {
+      const room = roomOf(playerId);
+      if (!room || room.state.phase !== PHASE.SETTLE || !room.state.settlement?.matchOver) return;
+      room.state = rematchSameRoom(room.state);
+      sendState(room);
+      pumpAI(room);
+      return;
+    }
     // 「继续」= 这一家准备好，不是立刻开下一把；四家全部准备好才发牌。
     if (msg.type === 'rematch') {
       const room = roomOf(playerId);

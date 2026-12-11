@@ -1457,8 +1457,10 @@
     gap: calc(16 * var(--s));
     overflow: hidden;
   }
-  /* 描述区是和下方使用区明确分开的一条固定高度带（交互稿红框）：
-     自带淡蓝底与下边线，文字按长度缩字号并限制在两行内，绝不越界压到使用区。 */
+  /* 描述区是和下方使用区明确分开的一条区域框：和技能查看弹窗的
+     「小圣（自己）· 技能组1」标题区同一张 Figma 标题条 popup-titlebar.png，
+     淡蓝紫渐变 + 自带细线，与白色 popup-plate 使用区颜色不同。
+     文字按长度缩字号并限制在该区域内，绝不越界压到使用区。 */
   .skill-confirm-title {
     flex: 0 0 calc(78 * var(--s));
     box-sizing: border-box;
@@ -1471,9 +1473,8 @@
     line-height: 1.15;
     color: #234a86; font-family: var(--font-popup-title); text-shadow: none;
     white-space: normal; text-align: center;
-    background: linear-gradient(180deg, rgba(126,174,238,.30), rgba(126,174,238,.08));
+    background: url('../assets/components/popups/popup-titlebar.png') center / 100% 100% no-repeat;
     border-radius: calc(8 * var(--s)) calc(8 * var(--s)) 0 0;
-    border-bottom: calc(1 * var(--s)) solid rgba(70,120,200,.22);
   }
   .skill-confirm-title.long { font-size: calc(30 * var(--s)); }
   .skill-confirm-title.xlong { font-size: calc(25 * var(--s)); line-height: 1.1; }
@@ -1704,6 +1705,36 @@
     color: #6b3a00; font: 700 calc(19 * var(--s)) var(--font-popup-text);
     box-shadow: none;
   }
+
+  /* 过A总结算：Figma 2011:18300 背景 + 2011:18386 总结算标题 +
+     四张第N名卡（干净渐变底板 2011:18322 + 名次艺术字），数据全实时 DOM */
+  .final-title { width: calc(638 * var(--s)); height: calc(147.5 * var(--s)); margin-top: calc(18 * var(--s)); }
+  .final-back {
+    position: absolute; left: calc(26 * var(--s)); top: calc(24 * var(--s));
+    width: calc(57 * var(--s)); height: calc(40 * var(--s));
+  }
+  .final-again {
+    width: calc(258 * var(--s)); height: calc(80 * var(--s));
+    margin-top: calc(18 * var(--s));
+  }
+  /* 第N名艺术字在卡片上方 67*s，留出高度避免压住「总结算」标题 */
+  .final-cards { gap: calc(36 * var(--s)); margin-top: calc(84 * var(--s)); }
+  .final-card { width: calc(262 * var(--s)); height: calc(386 * var(--s)); }
+  .final-card .card-plate { top: 0; }
+  .final-card .rank-art {
+    width: calc(155 * var(--s)); height: calc(75 * var(--s));
+    left: calc(54 * var(--s)); top: calc(-67 * var(--s));
+  }
+  .final-card .final-avatar {
+    width: calc(98 * var(--s)); height: calc(98 * var(--s));
+    left: calc(82 * var(--s)); top: calc(32 * var(--s));
+  }
+  .final-card .final-name { top: calc(141 * var(--s)); font-size: calc(27 * var(--s)); }
+  .final-card .final-score { top: calc(174 * var(--s)); font-size: calc(44 * var(--s)); }
+  .final-card .final-score img { width: calc(44 * var(--s)); height: calc(45 * var(--s)); margin-right: calc(6 * var(--s)); }
+  .final-card .final-stat { font-size: calc(30 * var(--s)); }
+  .final-card .stat-head { top: calc(241 * var(--s)); }
+  .final-card .stat-wins { top: calc(284 * var(--s)); }
 
   /* 对局结算：Figma「好友房小结算」胜利/失败整帧的青绿桌布 + 分层合成板 */
   .settle-overlay {

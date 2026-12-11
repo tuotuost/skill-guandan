@@ -773,6 +773,20 @@ function wire() {
     });
   };
 
+  // 过A总结算：「再来一局」整局从头开始；左上角返回退出房间。
+  $('#btn-final-again').onclick = () => {
+    if (state.phase !== PHASE.SETTLE || !state.settlement?.matchOver) return;
+    if (mode === 'online') { net.newMatch(); return; }
+    ui.selected = new Set();
+    ui.arrangeMode = 'none';
+    ui.groups = null;
+    setState(rematchSameRoom(state));
+  };
+  $('#btn-final-back').onclick = () => {
+    if (mode === 'online') net.leaveRoom();
+    else setState(dissolveToLobby(state));
+  };
+
   // 结算页不放「解散房间」；房间内解散统一走顶栏胶囊（#btn-dissolve-room）
   $('#btn-dissolve-room').onclick = () => requestDissolve($('#btn-dissolve-room'));
 

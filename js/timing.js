@@ -2,10 +2,10 @@
 export const TURN_SECONDS = 30;
 export const PICK_SECONDS = 30;
 export const PROMPT_SECONDS = 30;
-export const AI_MIN_SECONDS = 3;
-export const AI_MAX_SECONDS = 10;
+export const AI_MIN_SECONDS = 2;
+export const AI_MAX_SECONDS = 2;
 
-/** Uniform integer seconds, including both endpoints; choose once per turn. */
+/** AI 出牌/过牌统一等待 2 秒；choose once per turn, never re-sampled on refresh. */
 export function randomAITurnDelay(rng = Math.random) {
   return (AI_MIN_SECONDS + Math.floor(rng() * (AI_MAX_SECONDS - AI_MIN_SECONDS + 1))) * 1000;
 }

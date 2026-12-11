@@ -195,6 +195,11 @@ export class NetClient {
     this.send({ type: 'rematch' });
   }
 
+  /** 过A总结算的「再来一局」：整局从头开始，不走四家继续准备流程。 */
+  newMatch() {
+    this.send({ type: 'new_match' });
+  }
+
   dissolve() {
     this.send({ type: 'dissolve' });
   }

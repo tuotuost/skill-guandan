@@ -34,9 +34,13 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
   function pending(ui) {
     const items = [...active.values(), ...queue], seat = latestState?.localSeat;
     const handIds = new Set((latestState?.hands?.[seat] || []).map(c => c.id));
-    ui.pendingGainIds = new Set(items.flatMap(item => incomingEffectIds(item.effect, seat)).filter(id => handIds.has(id)));
+    // 已经飞完（视觉消失）的牌立刻放行，不再等整批 stagger 结束才一起出现。
+    ui.pendingGainIds = new Set(items.flatMap(item =>
+      incomingEffectIds(item.effect, seat).filter(id => !item.released?.has(id))
+    ).filter(id => handIds.has(id)));
   }
   function cancel(item) {
+    item.cancelled = true;
     for (const animation of item.animations || []) animation.cancel();
     item.releaseFallback?.();item.host?.remove();item.labelEl?.remove();
   }
@@ -62,7 +66,7 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     const fresh = newCardEffects(previous, next, seen);
     // A play is already on the felt for everyone the moment the state arrives.
     for (const effect of fresh.filter(effect => effect.kind !== 'play')) {
-      const item = {effect, state:next, positions, animations:new Set()};
+      const item = {effect, state:next, positions, animations:new Set(), released:new Set()};
       if (!obsoleteIncoming(item)) queue.push(item);
     }
     pending(ui);
@@ -113,6 +117,9 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
     const stagger = CARD_EFFECT_STAGGER_MS;
     const fallback = reduced ? duration : CARD_EFFECT_FALLBACK_MS;
     const gap = Math.min(58, felt.width*.6/Math.max(1,effect.cards.length-1));
+    const seat = latestState?.localSeat;
+    const ownIncoming = (effect.kind === 'gain' && effect.seat === seat) ||
+      (effect.kind === 'transfer' && effect.targetSeat === seat);
     for (let index = 0; index < effect.cards.length; index++) {
       const card = effect.cards[index], el = renderCard(card, {levelRank:state.bankLevel});el.classList.add('card-effect-fly');
       const spread = (index-(effect.cards.length-1)/2)*gap, stage = {x:mid.x+spread, y:mid.y};
@@ -131,7 +138,22 @@ export function createCardEffectsRenderer({renderCard, onUpdate, doc = globalThi
         const animation = el.animate(reduced ? [{opacity:1},{opacity:0}] : frames,
           {duration, delay:reduced ? 0 : index*stagger, easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
         item.animations.add(animation);
-        animations.push(animation.finished.catch(() => {}).finally(() => item.animations.delete(animation)));
+        animations.push(animation.finished.catch(() => {}).finally(() => {
+          item.animations.delete(animation);
+          // 这张牌的飞行演示刚消失 —— 同一瞬间就把它渲染进手牌，
+          // 不等整批 stagger 或 fallback 定时器走完。
+          if (ownIncoming && !item.cancelled) {
+            item.released.add(card.id);
+            if (currentUi) {
+              const held = new Set((latestState.hands[seat] || []).map(c => c.id));
+              if (held.has(card.id)) {
+                currentUi.recentGainIds ||= new Map();
+                currentUi.recentGainIds.set(card.id, Date.now() + 1400);
+              }
+              pending(currentUi);onUpdate?.();
+            }
+          }
+        }));
       }
     }
     if (animations.length) await Promise.all(animations);
