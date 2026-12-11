@@ -1457,14 +1457,26 @@
     gap: calc(16 * var(--s));
     overflow: hidden;
   }
+  /* 描述区是和下方使用区明确分开的一条固定高度带（交互稿红框）：
+     自带淡蓝底与下边线，文字按长度缩字号并限制在两行内，绝不越界压到使用区。 */
   .skill-confirm-title {
-    flex: 0 0 auto;
+    flex: 0 0 calc(78 * var(--s));
+    box-sizing: border-box;
+    height: calc(78 * var(--s));
     margin: 0;
+    padding: 0 calc(18 * var(--s));
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
     font-size: calc(36 * var(--s));
-    line-height: 1.3;
+    line-height: 1.15;
     color: #234a86; font-family: var(--font-popup-title); text-shadow: none;
     white-space: normal; text-align: center;
+    background: linear-gradient(180deg, rgba(126,174,238,.30), rgba(126,174,238,.08));
+    border-radius: calc(8 * var(--s)) calc(8 * var(--s)) 0 0;
+    border-bottom: calc(1 * var(--s)) solid rgba(70,120,200,.22);
   }
+  .skill-confirm-title.long { font-size: calc(30 * var(--s)); }
+  .skill-confirm-title.xlong { font-size: calc(25 * var(--s)); line-height: 1.1; }
   /* 自适应使用区：内容太多时只在自己内部滚动，不会把按钮区挤出弹窗 */
   .skill-confirm-body {
     flex: 0 1 auto;
@@ -1473,8 +1485,6 @@
     max-height: calc(300 * var(--s));
     overflow-y: auto;
     overflow-x: hidden;
-    /* 三区域明确分隔：描述区 / 使用区 / 按钮区各有一条淡蓝细线 */
-    border-top: calc(1 * var(--s)) solid rgba(70,120,200,.18);
     padding: calc(10 * var(--s)) 0 calc(4 * var(--s));
     align-content: center;
     scrollbar-width: none;
@@ -1700,16 +1710,16 @@
   /* 结算界面只突出中央胜负图：下方牌墙与工具栏淡化，不再压住名次/等待文案 */
   #screen-table.settling .hand-groups, #screen-table.settling .tool-bar,
   #screen-table.settling .sf-legend, #screen-table.settling .action-bar,
-  #screen-table.settling .prompt-stack {
+  #screen-table.settling .prompt-stack, #screen-table.settling .played-area,
+  #screen-table.settling .center-prompt {
     opacity: 0.12; pointer-events: none;
   }
-  .settle-hero {
-    width: calc(636 * var(--s)); height: calc(272 * var(--s));
-  }
-  .settle-hero.lose { width: calc(500 * var(--s)); height: calc(330 * var(--s)); }
-  .settle-hero-score { width: calc(200 * var(--s)); height: calc(52 * var(--s)); font-size: calc(20 * var(--s)); }
-  .settle-hero.lose .settle-hero-score { width: calc(240 * var(--s)); height: calc(86 * var(--s)); bottom: calc(24 * var(--s)); }
-  .settle-rows { font-size: calc(13 * var(--s)); }
+  /* 出牌特效带烘焙牌型文字，结算时不能有残影压在实时「胜利/失败」标题上 */
+  #screen-table.settling .play-fx { display: none; }
+  .settle-hero { width: calc(460 * var(--s)); height: calc(450 * var(--s)); }
+  .settle-hero-art { width: calc(400 * var(--s)); }
+  .settle-hero-title { top: calc(248 * var(--s)); font-size: calc(64 * var(--s)); letter-spacing: calc(4 * var(--s)); }
+  .settle-hero-score { top: calc(340 * var(--s)); width: calc(298 * var(--s)); height: calc(54 * var(--s)); font-size: calc(20 * var(--s)); }
   .settle-wait { font-size: calc(16 * var(--s)); }
   #btn-rematch {
     width: calc(196 * var(--s)); height: calc(72 * var(--s));
@@ -1717,9 +1727,5 @@
     background: url('../assets/btn-yellow.png') center / 100% 100% no-repeat;
     color: #6b3a00; font: 700 calc(26 * var(--s)) var(--font-popup-text);
     box-shadow: none; text-shadow: 0 calc(1 * var(--s)) 0 rgba(255,255,255,.5);
-  }
-  #btn-dissolve {
-    font-size: calc(16 * var(--s)); padding: calc(6 * var(--s)) calc(16 * var(--s));
-    align-self: center;
   }
 }

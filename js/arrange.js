@@ -39,7 +39,8 @@ export function defaultArrange(hand, levelRank) {
 
 /**
  * Auto-arrange hand into labeled groups (一键理).
- * L→R: bombs / 级配 → pairs/triples → singles (horizontal) → specials.
+ * L→R: bombs / 同花顺 / 级配 → pairs/triples → singles (horizontal) → other specials.
+ * 同花顺属于炸弹级牌型，必须和炸弹一起排在最左侧，不能混进右侧顺子/钢板区。
  * Returns [{ label, cards, kind }]
  */
 export function autoArrange(hand, levelRank) {
@@ -81,6 +82,14 @@ export function autoArrange(hand, levelRank) {
     left.push({ label: `${b.n}炸`, kind: 'bomb', cards: take(b.cards.map((c) => c.id)) });
   }
 
+  // 同花顺是炸弹级牌型：紧跟炸弹放在最左侧，不进 right 的特殊牌型区。
+  let sfGuard = 0;
+  while (sfGuard++ < 8) {
+    const sf = findBestRun(remaining, levelRank, true);
+    if (!sf) break;
+    left.push({ label: '同花顺', kind: 'sf', cards: take(sf.map((c) => c.id)) });
+  }
+
   const levelLeft = remaining.filter((c) => isLevelCard(c, levelRank));
   if (levelLeft.length >= 1) {
     left.push({
@@ -90,14 +99,8 @@ export function autoArrange(hand, levelRank) {
     });
   }
 
-  // --- RIGHT: specials (extracted before mid so singles stay middle) ---
+  // --- RIGHT: other specials (extracted before mid so singles stay middle) ---
   let guard = 0;
-  while (guard++ < 8) {
-    const sf = findBestRun(remaining, levelRank, true);
-    if (!sf) break;
-    right.push({ label: '同花顺', kind: 'sf', cards: take(sf.map((c) => c.id)) });
-  }
-  guard = 0;
   while (guard++ < 4) {
     const plate = findPlate(remaining, levelRank);
     if (!plate) break;
@@ -169,12 +172,12 @@ export function autoArrange(hand, levelRank) {
 
 /**
  * 自主理 — commercial-style layout:
- * left→right high→low; bombs on the left; special combos on the right;
- * singles folded into one ordered stream (not isolated one-card stacks).
+ * left→right high→low; bombs AND straight flushes on the left;
+ * other special combos on the right; singles folded into one ordered stream.
  */
 export function smartArrange(hand, levelRank) {
   const remaining = hand.slice();
-  const left = []; // bombs / jokers / level
+  const left = []; // bombs / straight flushes / jokers / level
   const right = []; // special combos
   const mid = []; // rank stacks (pairs/triples) + singles stream
 
@@ -211,6 +214,14 @@ export function smartArrange(hand, levelRank) {
     left.push({ label: `${b.n}炸`, kind: 'bomb', cards: take(b.cards.map((c) => c.id)) });
   }
 
+  // 同花顺和炸弹同级：一起排最左侧。
+  let sfGuard = 0;
+  while (sfGuard++ < 6) {
+    const sf = findBestRun(remaining, levelRank, true);
+    if (!sf) break;
+    left.push({ label: '同花顺', kind: 'sf', cards: take(sf.map((c) => c.id)) });
+  }
+
   const levelLeft = remaining.filter((c) => isLevelCard(c, levelRank));
   if (levelLeft.length) {
     left.push({
@@ -220,14 +231,8 @@ export function smartArrange(hand, levelRank) {
     });
   }
 
-  // --- RIGHT: special combos (extracted greedily) ---
+  // --- RIGHT: other special combos (extracted greedily) ---
   let guard = 0;
-  while (guard++ < 6) {
-    const sf = findBestRun(remaining, levelRank, true);
-    if (!sf) break;
-    right.push({ label: '同花顺', kind: 'sf', cards: take(sf.map((c) => c.id)) });
-  }
-  guard = 0;
   while (guard++ < 4) {
     const plate = findPlate(remaining, levelRank);
     if (!plate) break;

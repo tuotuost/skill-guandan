@@ -288,14 +288,14 @@
 
       <div id="settle-overlay" class="settle-overlay hidden">
         <div class="settle-panel">
-          <!-- 按「我方」胜负显示一张中央大图：胜利/失败用不同图标，得分条文字实时 DOM -->
+          <!-- Figma 2011:19073/19544 干净插画（不含文字）+ 实时 DOM 标题与得分 -->
           <div class="settle-hero" id="settle-hero">
+            <img class="settle-hero-art" id="settle-hero-art" src="" alt="" />
+            <div class="settle-hero-title" id="settle-hero-title"></div>
             <div class="settle-hero-score" id="settle-hero-score"></div>
           </div>
-          <div class="settle-rows" id="settle-rows"></div>
           <div class="settle-actions">
             <button class="btn btn-primary btn-lg" id="btn-rematch">继续</button>
-            <button class="btn btn-ghost btn-sm" id="btn-dissolve">解散房间</button>
           </div>
           <div class="settle-wait" id="settle-wait">等待玩家继续…</div>
         </div>

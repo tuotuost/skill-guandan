@@ -544,7 +544,12 @@ function renderSkillConfirm(state, ui) {
   }
   panel.classList.remove('hidden');
   $('#btn-skill-cancel').classList.toggle('hidden', prompt.cancelable === false);
-  $('#skill-confirm-title').textContent = prompt.title || `【${prompt.skillName || '技能'}】`;
+  const title = $('#skill-confirm-title');
+  const titleText = prompt.title || `【${prompt.skillName || '技能'}】`;
+  title.textContent = titleText;
+  // 描述区是固定高度带：长描述自动缩字号，保证不会溢出红框压到使用区。
+  title.classList.toggle('long', titleText.length > 22 && titleText.length <= 32);
+  title.classList.toggle('xlong', titleText.length > 32);
   const body = $('#skill-confirm-body');
   body.innerHTML = '';
 
@@ -701,28 +706,21 @@ export function renderHand(container, state, ui) {
 
 function renderSettlement(state) {
   const s = state.settlement;
-  const lv = levelView(state);
-  const names = ['头游', '二游', '三游', '末游'];
-  let rows = names.map((n, i) => {
-    const seat = (s.finishOrder || [])[i];
-    return `${n}：${escapeHtml(seatName(state, seat))}`;
-  }).join(' · ');
-  rows += `<br>结果：${s.doubleDown ? '双下' : '单下'} +${s.levelUp}级　我方 ${displayLevel(lv.us)}　对方 ${displayLevel(lv.them)}`;
-  if (s.matchOver) rows += `<br><strong>${escapeHtml(s.winnerLabel)} 胜利！</strong>`;
-  $('#settle-rows').innerHTML = rows;
-
-  // 按「我方」胜负显示一张中央大图：胜利/失败是两张不同图标。
-  // 白条里的「X得Y分」是实时 DOM，盖住素材烘焙的示例数字。
+  // Figma 2011:19073（胜利）/ 2011:19544（失败）是两张不同的干净插画，不含文字；
+  // 「胜利/失败」标题与得分条文字全部实时 DOM，不使用带烘焙文字的整组件。
   const won = s.winnerTeam === teamOf(state.localSeat);
   const hero = $('#settle-hero');
   if (hero) {
     hero.classList.toggle('win', won);
     hero.classList.toggle('lose', !won);
   }
+  const art = $('#settle-hero-art');
+  if (art) art.src = `assets/components/settle/hero-${won ? 'win' : 'lose'}.png`;
+  const title = $('#settle-hero-title');
+  if (title) title.textContent = won ? '胜利' : '失败';
   const who = won ? '我方' : '对方';
-  const gain = s.levelUp || 0;
   const score = $('#settle-hero-score');
-  if (score) score.textContent = `${who}得${gain}分`;
+  if (score) score.textContent = `${who}得${s.levelUp || 0}分`;
 }
 
 /**

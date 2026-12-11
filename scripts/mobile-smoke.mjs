@@ -919,7 +919,12 @@ test('局内技能使用界面：描述/使用/按钮三区域自适应不重叠
   const ui = read('js/ui.js');
   // 标题回到文档流，长标题换行时弹窗跟着增高，不再绝对定位压住卡牌区
   assert.match(theme, /\.skill-confirm-box \{[\s\S]*?max-height: 88vh;[\s\S]*?gap: calc\(16 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?flex: 0 0 auto;[\s\S]*?font-size: calc\(36 \* var\(--s\)\)/);
+  // 描述区是固定高度带（交互稿红框），自带底色/下边线，与下方使用区明确分开
+  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?flex: 0 0 calc\(78 \* var\(--s\)\);[\s\S]*?overflow: hidden;[\s\S]*?font-size: calc\(36 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-confirm-title\.long \{ font-size: calc\(30 \* var\(--s\)\); \}/);
+  assert.match(theme, /\.skill-confirm-title\.xlong \{ font-size: calc\(25 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-confirm-title \{[\s\S]*?border-bottom: calc\(1 \* var\(--s\)\) solid rgba\(70,120,200,\.22\)/);
+  assert.match(ui, /title\.classList\.toggle\('long', titleText\.length > 22/);
   assert.doesNotMatch(theme, /\.skill-confirm-title \{[\s\S]{0,220}?position: absolute/);
   // 使用区独立滚动、选中卡不位移、tiny 卡文字不溢出
   assert.match(theme, /\.skill-confirm-body \{[\s\S]*?max-height: calc\(300 \* var\(--s\)\)[\s\S]*?overflow-y: auto/);
@@ -949,19 +954,28 @@ test('大厅顶栏居中/详情柔和色、队伍计分、结算胜负图与动�
   assert.match(game, /export const RANK_SCORE = \[3, 2, 1\]/);
   assert.match(game, /const gain = partnerIdx === 1 \? 3 : partnerIdx === 2 \? 2 : 1/);
   assert.match(game, /for \(let seat = 0; seat < 4; seat\+\+\) if \(teamOf\(seat\) === team\) points\[seat\] = gain/);
-  // 结算：按我方胜负显示一张中央大图（胜利/失败不同图标），得分条实时文字
-  assert.match(html, /id="settle-hero"/);
-  assert.match(html, /id="settle-hero-score"/);
-  assert.match(html, /id="settle-wait"/);
-  assert.match(html, /id="btn-rematch">继续/);
+  // 结算：Figma 干净插画（2011:19073 / 2011:19544）+ 实时 DOM 文字，图文严格分离；
+  // 不带名次信息、不带结算页解散按钮、不使用带烘焙文字的整组件。
+  const settleHtml = html.slice(html.indexOf('id="settle-overlay"'), html.indexOf('</section>', html.indexOf('id="settle-overlay"')));
+  assert.match(settleHtml, /id="settle-hero"/);
+  assert.match(settleHtml, /class="settle-hero-art" id="settle-hero-art" src=""/);
+  assert.match(settleHtml, /id="settle-hero-title"/);
+  assert.match(settleHtml, /id="settle-hero-score"/);
+  assert.match(settleHtml, /id="settle-wait"/);
+  assert.match(settleHtml, /id="btn-rematch">继续/);
+  assert.doesNotMatch(settleHtml, /id="settle-results"|class="settle-rows"|头游|二游|三游|末游/);
+  assert.doesNotMatch(settleHtml, /id="btn-dissolve"/);
   assert.match(ui, /const won = s\.winnerTeam === teamOf\(state\.localSeat\)/);
   assert.match(ui, /hero\.classList\.toggle\('win', won\)/);
   assert.match(ui, /hero\.classList\.toggle\('lose', !won\)/);
-  assert.match(ui, /score\.textContent = `\$\{who\}得\$\{gain\}分`/);
-  assert.match(styles, /\.settle-hero\.win \{ background-image: url\('\.\.\/assets\/components\/settle\/result-win\.png'\)/);
-  assert.match(styles, /\.settle-hero\.lose \{[\s\S]*?result-lose\.png/);
+  assert.match(ui, /art\.src = `assets\/components\/settle\/hero-\$\{won \? 'win' : 'lose'\}\.png`/);
+  assert.match(ui, /title\.textContent = won \? '胜利' : '失败'/);
+  assert.match(ui, /score\.textContent = `\$\{who\}得\$\{s\.levelUp \|\| 0\}分`/);
+  assert.match(styles, /\.settle-hero\.lose \.settle-hero-title \{[\s\S]*?color: #eaf4ff/);
   assert.match(styles, /\.settle-hero\.lose \.settle-hero-score \{[\s\S]*?score-bar-lose\.png/);
-  for (const f of ['result-win.png', 'result-lose.png', 'score-bar-win.png', 'score-bar-lose.png']) {
+  assert.match(theme, /\.settle-hero-title \{ top: calc\(248 \* var\(--s\)\); font-size: calc\(64 \* var\(--s\)\)/);
+  assert.doesNotMatch(styles + theme, /result-win\.png|result-lose\.png/);
+  for (const f of ['hero-win.png', 'hero-lose.png', 'score-bar-win.png', 'score-bar-lose.png']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'assets/components/settle', f)), f);
   }
 });

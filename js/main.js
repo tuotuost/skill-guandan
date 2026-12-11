@@ -760,7 +760,7 @@ function wire() {
     setState(rematchSameRoom(state));
   };
 
-  $('#btn-dissolve').onclick = () => requestDissolve($('#btn-dissolve'));
+  // 结算页不放「解散房间」；房间内解散统一走顶栏胶囊（#btn-dissolve-room）
   $('#btn-dissolve-room').onclick = () => requestDissolve($('#btn-dissolve-room'));
 
   // Topbar clock: real Beijing time (Asia/Shanghai), HH:MM, never the baked 16:30.

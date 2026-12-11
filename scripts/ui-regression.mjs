@@ -10,7 +10,7 @@ import {findLegalHints, nextLegalHint, createHintCycle} from '../js/hints.js';
 import {newCardEffects, incomingEffectIds, createCardEffectsRenderer} from '../js/card-effects.js';
 import {findStraightFlushGroups} from '../js/sf-legend.js';
 import {renderCard, renderHand, visiblePlayedCards, cardFaceUrl} from '../js/ui.js';
-import {autoArrangeKeepingManual, arrangeSelectedCards, restoreSelectedGroups, defaultArrange, isArrangedGroup} from '../js/arrange.js';
+import {autoArrangeKeepingManual, arrangeSelectedCards, restoreSelectedGroups, defaultArrange, isArrangedGroup, smartArrange} from '../js/arrange.js';
 import {shouldShowPlayFx, createPlayFx, playFxAsset, PLAY_FX_BY_COMBO} from '../js/play-fx.js';
 import {CARD_ANIMATION_MULTIPLIER, CARD_EFFECT_DURATION_MS, CARD_EFFECT_STAGGER_MS} from '../js/card-animation-timing.js';
 const card=(rank,suit='S')=>createCard(rank,suit,77);
@@ -477,4 +477,22 @@ test('同花顺花色标记：按花色枚举所有五张连续组合，拆掉�
   // 打出/弃掉关键的一张后，该花色不再能检测出同花顺
   const after = findStraightFlushGroups(hand.filter(c=>c.rank!=='3'),'2');
   assert.ok(Object.values(after).every(v=>v.length===0));
+});
+
+test('一键理/自主理把同花顺和炸弹一起排在最左侧', () => {
+  const hand = ['9','9','9','9'].map((r,i) => card(r, ['S','H','C','D'][i]))
+    .concat(['10','J','Q','K','A'].map(r => card(r,'S')))
+    .concat(['3','4','5'].map(r => card(r,'H')));
+  for (const [name, groups] of [
+    ['一键理', autoArrangeKeepingManual(defaultArrange(hand,'2'),hand,'2')],
+    ['自主理', smartArrange(hand,'2')],
+  ]) {
+    const sf = groups.findIndex(g => g.kind==='sf');
+    assert.ok(sf >= 0, `${name} 应识别出同花顺组`);
+    assert.ok(sf <= 2, `${name} 同花顺必须紧跟炸弹在最左侧，实际 index=${sf}`);
+    assert.ok(groups.slice(0, sf+1).every(g => g.kind==='bomb' || g.kind==='sf'),
+      `${name} 同花顺左侧只能是炸弹级牌型`);
+    assert.ok(!groups.slice(sf+1).some(g => g.kind==='sf'), `${name} 同花顺不应出现在右侧特殊牌型区`);
+    assert.deepEqual(groups.flatMap(g=>g.cards).map(c=>c.id).sort(), hand.map(c=>c.id).sort());
+  }
 });

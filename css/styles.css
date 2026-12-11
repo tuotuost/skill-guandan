@@ -623,39 +623,38 @@ html, body {
   padding: 0; background: none; border: 0; box-shadow: none;
   max-width: 94vw; max-height: 92vh;
 }
-/* Figma 结算画布 271:31858：按我方胜负显示不同图标（胜利/失败） */
+/* Figma 2011:19073 / 2011:19544：干净插画（无文字），标题与得分全部实时 DOM */
 .settle-hero {
   position: relative;
-  width: 636px; height: 272px;
-  background-position: center; background-repeat: no-repeat;
-  background-size: 100% 100%;
+  width: 460px; height: 450px;
 }
-.settle-hero.win { background-image: url('../assets/components/settle/result-win.png'); }
-.settle-hero.lose {
-  width: 500px; height: 330px;
-  background-image: url('../assets/components/settle/result-lose.png');
+.settle-hero-art {
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+  width: 400px; height: auto; pointer-events: none;
 }
-/* 白色六边形条盖住素材里烘焙的示例得分，文字实时 DOM */
+.settle-hero-title {
+  position: absolute; left: 50%; top: 248px; transform: translateX(-50%);
+  font: 800 64px var(--font-popup-title);
+  letter-spacing: 4px; white-space: nowrap;
+  color: #ffd15c;
+  text-shadow: 0 3px 0 #c76a00, 0 6px 12px rgba(180,80,0,.6), 0 0 18px rgba(255,190,60,.8);
+}
+.settle-hero.lose .settle-hero-title {
+  color: #eaf4ff;
+  text-shadow: 0 3px 0 #2b63c9, 0 6px 14px rgba(20,60,160,.7), 0 0 18px rgba(160,200,255,.8);
+}
+/* 干净六边形条：Figma 2011:19095 / 2011:19555 导出，文字实时 DOM 覆盖在条上 */
 .settle-hero-score {
-  position: absolute; bottom: 1%; left: 50%; transform: translateX(-50%);
-  width: 200px; height: 52px;
+  position: absolute; left: 50%; top: 340px; transform: translateX(-50%);
+  width: 298px; height: 54px;
   display: grid; place-items: center;
   background: url('../assets/components/settle/score-bar-win.png') center / 100% 100% no-repeat;
-  color: #e07a00; font: 700 18px var(--font-popup-text);
+  color: #e07a00; font: 700 20px var(--font-popup-text);
   white-space: nowrap;
 }
 .settle-hero.lose .settle-hero-score {
-  width: 240px; height: 86px; bottom: 24px;
   background-image: url('../assets/components/settle/score-bar-lose.png');
   color: #2b6fd0;
-}
-.settle-rows {
-  text-align: center;
-  margin: 6px 0;
-  font-size: 0.8rem;
-  line-height: 1.6;
-  color: rgba(255,255,255,.9);
-  text-shadow: 0 1px 2px rgba(0,0,0,.6);
 }
 .settle-actions {
   display: flex; flex-direction: row; align-items: center;
