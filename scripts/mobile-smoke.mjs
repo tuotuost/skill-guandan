@@ -949,14 +949,18 @@ test('大厅顶栏居中/详情柔和色、队伍计分、结算胜负图与动�
   assert.match(game, /export const RANK_SCORE = \[3, 2, 1\]/);
   assert.match(game, /const gain = partnerIdx === 1 \? 3 : partnerIdx === 2 \? 2 : 1/);
   assert.match(game, /for \(let seat = 0; seat < 4; seat\+\+\) if \(teamOf\(seat\) === team\) points\[seat\] = gain/);
-  // 结算：赢方胜利图、输方失败图，得分条用干净素材 + 实时文字
-  assert.match(html, /id="settle-results"/);
-  assert.match(ui, /const who = s\.winnerTeam === myTeam \? '我方' : '对方'/);
+  // 结算：按我方胜负显示一张中央大图（胜利/失败不同图标），得分条实时文字
+  assert.match(html, /id="settle-hero"/);
+  assert.match(html, /id="settle-hero-score"/);
+  assert.match(html, /id="settle-wait"/);
+  assert.match(html, /id="btn-rematch">继续/);
+  assert.match(ui, /const won = s\.winnerTeam === teamOf\(state\.localSeat\)/);
+  assert.match(ui, /hero\.classList\.toggle\('win', won\)/);
+  assert.match(ui, /hero\.classList\.toggle\('lose', !won\)/);
   assert.match(ui, /score\.textContent = `\$\{who\}得\$\{gain\}分`/);
-  assert.match(ui, /card\.className = 'settle-result ' \+ \(win \? 'win' : 'lose'\)/);
-  assert.match(styles, /\.settle-result\.win \{ background-image: url\('\.\.\/assets\/components\/settle\/result-win\.png'\)/);
-  assert.match(styles, /\.settle-result\.lose \{ background-image: url\('\.\.\/assets\/components\/settle\/result-lose\.png'\)/);
-  assert.match(theme, /\.settle-result\.lose \.settle-score \{ bottom: 9%/);
+  assert.match(styles, /\.settle-hero\.win \{ background-image: url\('\.\.\/assets\/components\/settle\/result-win\.png'\)/);
+  assert.match(styles, /\.settle-hero\.lose \{[\s\S]*?result-lose\.png/);
+  assert.match(styles, /\.settle-hero\.lose \.settle-hero-score \{[\s\S]*?score-bar-lose\.png/);
   for (const f of ['result-win.png', 'result-lose.png', 'score-bar-win.png', 'score-bar-lose.png']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'assets/components/settle', f)), f);
   }

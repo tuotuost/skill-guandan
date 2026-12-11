@@ -611,80 +611,59 @@ html, body {
 .settle-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0,0,0,0.65);
+  background: rgba(0,0,0,0.28);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 20;
-  backdrop-filter: blur(3px);
 }
 .settle-panel {
-  background: linear-gradient(180deg, #1e3a5f, #132849);
-  border: 1px solid var(--gold);
-  border-radius: 16px;
-  padding: 28px 32px;
-  min-width: 320px;
-  max-width: 90vw;
-  width: min(620px, 94vw);
-  max-height: 85vh;
-  overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center;
   text-align: center;
-  box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+  padding: 0; background: none; border: 0; box-shadow: none;
+  max-width: 94vw; max-height: 92vh;
 }
-.settle-panel h2 {
-  font-family: var(--font-display);
-  margin: 0 0 12px;
-  color: var(--gold);
-  font-weight: 500;
-}
-.settle-rows {
-  text-align: left;
-  margin: 16px 0;
-  font-size: 0.95rem;
-  line-height: 1.8;
-}
-.settle-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 18px;
-}
-/* Figma 结算 CANVAS 271:31858：赢方胜利图 / 输方失败图，得分条上是实时文字 */
-.settle-results {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin: 12px 0;
-}
-.settle-result {
+/* Figma 结算画布 271:31858：按我方胜负显示不同图标（胜利/失败） */
+.settle-hero {
   position: relative;
-  height: 150px;
-  border-radius: 10px;
-  background-position: center;
-  background-repeat: no-repeat;
+  width: 636px; height: 272px;
+  background-position: center; background-repeat: no-repeat;
   background-size: 100% 100%;
-  overflow: hidden;
 }
-.settle-result.win { background-image: url('../assets/components/settle/result-win.png'); }
-.settle-result.lose { background-image: url('../assets/components/settle/result-lose.png'); }
-.settle-score {
-  position: absolute;
-  bottom: 3%; left: 50%; transform: translateX(-50%);
-  width: 62%; height: 32px;
+.settle-hero.win { background-image: url('../assets/components/settle/result-win.png'); }
+.settle-hero.lose {
+  width: 500px; height: 330px;
+  background-image: url('../assets/components/settle/result-lose.png');
+}
+/* 白色六边形条盖住素材里烘焙的示例得分，文字实时 DOM */
+.settle-hero-score {
+  position: absolute; bottom: 1%; left: 50%; transform: translateX(-50%);
+  width: 200px; height: 52px;
   display: grid; place-items: center;
   background: url('../assets/components/settle/score-bar-win.png') center / 100% 100% no-repeat;
-  color: #e07a00;
-  font: 700 16px var(--font-popup-text);
+  color: #e07a00; font: 700 18px var(--font-popup-text);
   white-space: nowrap;
 }
-.settle-result.lose .settle-score {
+.settle-hero.lose .settle-hero-score {
+  width: 240px; height: 86px; bottom: 24px;
   background-image: url('../assets/components/settle/score-bar-lose.png');
   color: #2b6fd0;
 }
-.settle-result-name {
-  position: absolute; top: 6px; left: 10px;
-  color: #fff; font-size: 0.8rem;
-  text-shadow: 0 1px 3px rgba(0,0,0,.75);
+.settle-rows {
+  text-align: center;
+  margin: 6px 0;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: rgba(255,255,255,.9);
+  text-shadow: 0 1px 2px rgba(0,0,0,.6);
+}
+.settle-actions {
+  display: flex; flex-direction: row; align-items: center;
+  gap: 12px; margin-top: 6px;
+}
+.settle-wait {
+  color: #fff; font-size: 0.85rem; margin-top: 8px;
+  text-shadow: 0 1px 2px rgba(0,0,0,.6);
 }
 
 .toast {

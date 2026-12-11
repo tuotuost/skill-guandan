@@ -1695,20 +1695,31 @@
     box-shadow: none;
   }
 
-  /* 对局结算：Figma「结算」画布的胜负结果图 + 动态得分 */
-  .settle-panel {
-    width: calc(760 * var(--s)); max-width: 94vw;
-    background: linear-gradient(180deg, #eaf2ff, #cfe0fa);
-    border: calc(2 * var(--s)) solid #8fb4e8;
-    color: #1b3a6b;
+  /* 对局结算：按我方胜负显示一张中央大图，胜利/失败用不同图标，得分实时 DOM */
+  .settle-overlay { background: rgba(0,0,0,0.38); }
+  /* 结算界面只突出中央胜负图：下方牌墙与工具栏淡化，不再压住名次/等待文案 */
+  #screen-table.settling .hand-groups, #screen-table.settling .tool-bar,
+  #screen-table.settling .sf-legend, #screen-table.settling .action-bar,
+  #screen-table.settling .prompt-stack {
+    opacity: 0.12; pointer-events: none;
   }
-  .settle-panel h2 { color: #234a86; font-family: var(--font-popup-title); }
-  .settle-results { gap: calc(12 * var(--s)); margin: calc(14 * var(--s)) 0; }
-  .settle-result { height: calc(170 * var(--s)); border-radius: calc(10 * var(--s)); }
-  /* 白条要完整盖住素材里烘焙的「得X分」，两张素材的条位置比例不同 */
-  .settle-result.win .settle-score { bottom: 3%; height: calc(34 * var(--s)); }
-  .settle-result.lose .settle-score { bottom: 9%; height: calc(40 * var(--s)); }
-  .settle-score { font-size: calc(18 * var(--s)); }
-  .settle-result-name { font-size: calc(17 * var(--s)); }
-  .settle-rows { color: #20395f; font-size: calc(17 * var(--s)); }
+  .settle-hero {
+    width: calc(636 * var(--s)); height: calc(272 * var(--s));
+  }
+  .settle-hero.lose { width: calc(500 * var(--s)); height: calc(330 * var(--s)); }
+  .settle-hero-score { width: calc(200 * var(--s)); height: calc(52 * var(--s)); font-size: calc(20 * var(--s)); }
+  .settle-hero.lose .settle-hero-score { width: calc(240 * var(--s)); height: calc(86 * var(--s)); bottom: calc(24 * var(--s)); }
+  .settle-rows { font-size: calc(13 * var(--s)); }
+  .settle-wait { font-size: calc(16 * var(--s)); }
+  #btn-rematch {
+    width: calc(196 * var(--s)); height: calc(72 * var(--s));
+    padding: 0; border: 0; border-radius: calc(36 * var(--s));
+    background: url('../assets/btn-yellow.png') center / 100% 100% no-repeat;
+    color: #6b3a00; font: 700 calc(26 * var(--s)) var(--font-popup-text);
+    box-shadow: none; text-shadow: 0 calc(1 * var(--s)) 0 rgba(255,255,255,.5);
+  }
+  #btn-dissolve {
+    font-size: calc(16 * var(--s)); padding: calc(6 * var(--s)) calc(16 * var(--s));
+    align-self: center;
+  }
 }
