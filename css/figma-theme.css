@@ -1282,11 +1282,22 @@
     top: 0; left: 50%;
     transform: translateX(-50%);
     width: calc(1240 * var(--s)); max-width: 96vw;
-    height: calc(286 * var(--s)); min-height: 0;
-    padding: calc(80 * var(--s)) calc(24 * var(--s)) calc(12 * var(--s));
+    /* 自适应：卡片描述变长时面板跟着增高，到上限后只让内容区滚动 */
+    height: auto; min-height: calc(300 * var(--s)); max-height: calc(380 * var(--s));
+    padding: calc(80 * var(--s)) calc(24 * var(--s)) calc(16 * var(--s));
     display: flex; flex-direction: column; align-items: center;
+    overflow: hidden;
     pointer-events: auto;
   }
+  .skill-pick-scroll {
+    width: 100%;
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column; align-items: center;
+    gap: calc(10 * var(--s));
+    overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .skill-pick-scroll::-webkit-scrollbar { display: none; }
   /* 标题贴弹窗最顶部；字体仍用原来的弹窗标题样式，不用粗黑体描边艺术字。 */
   .skill-pick-panel h2 {
     position: absolute;
@@ -1319,21 +1330,26 @@
   .skill-offer-row {
     width: 100%; gap: calc(18 * var(--s)); margin-top: 0;
     flex-wrap: nowrap; justify-content: center;
+    align-items: stretch; /* 三张卡等高，最长的描述决定高度 */
+    flex: 0 0 auto;
   }
   /* 三选一：三张卡均分 1240 面板内容宽（385×3 + 18×2 = 1191） */
   .skill-offer-card {
     width: calc(385 * var(--s)); min-height: calc(170 * var(--s));
+    height: auto; /* 描述长时卡片与面板一起增高，不裁字、不溢出 */
     padding: calc(14 * var(--s)); font-size: calc(16 * var(--s));
+    overflow: visible;
   }
   .skill-offer-card .gname { font-size: calc(22 * var(--s)); margin-bottom: calc(6 * var(--s)); }
   .skill-offer-card .sk-line {
     font-size: calc(16 * var(--s)); line-height: 1.4; margin-bottom: calc(5 * var(--s));
+    white-space: normal; word-break: break-word;
   }
-  /* 状态文案移到弹窗上部右侧，不再被长卡片挤出底板、也不压操作条 */
+  /* 状态文案回到三张技能卡下方的中间（内容流内，不绝对定位） */
   .skill-pick-status {
-    position: absolute; right: calc(26 * var(--s)); top: calc(56 * var(--s));
-    margin: 0; font-size: calc(15 * var(--s)); white-space: nowrap;
-    text-align: right; z-index: 2;
+    flex: 0 0 auto;
+    margin: 0; font-size: calc(15 * var(--s));
+    text-align: center; white-space: nowrap;
   }
 
   /* 技能查看 / 本局技能组弹窗：顶部标题区固定，下面内容区独立滚动。
@@ -1429,7 +1445,9 @@
     max-height: calc(300 * var(--s));
     overflow-y: auto;
     overflow-x: hidden;
-    padding: calc(4 * var(--s)) 0;
+    /* 三区域明确分隔：描述区 / 使用区 / 按钮区各有一条淡蓝细线 */
+    border-top: calc(1 * var(--s)) solid rgba(70,120,200,.18);
+    padding: calc(10 * var(--s)) 0 calc(4 * var(--s));
     align-content: center;
     scrollbar-width: none;
   }
@@ -1521,6 +1539,51 @@
     font: 400 calc(17 * var(--s)) var(--font-popup-text);
     padding: calc(4 * var(--s)) calc(16 * var(--s));
     cursor: default;
+  }
+  /* 顶栏「详情」右方的玩法教学入口：Figma 598:5561 书本 icon + 实时文字 */
+  .lobby-tutorial {
+    display: inline-flex; align-items: center; gap: calc(6 * var(--s));
+    border: 0; border-radius: calc(20 * var(--s));
+    background: rgba(255,255,255,.18); color: #fff;
+    font: 400 calc(17 * var(--s)) var(--font-popup-text);
+    padding: calc(4 * var(--s)) calc(14 * var(--s)) calc(4 * var(--s)) calc(8 * var(--s));
+    cursor: pointer;
+  }
+  .lobby-tutorial:hover { background: rgba(255,255,255,.28); }
+  .lobby-tutorial img {
+    width: calc(24 * var(--s)); height: calc(28 * var(--s));
+    object-fit: contain; flex: 0 0 auto;
+  }
+  /* 玩法教学弹窗：与技能查看弹窗同款干净底板，文字全部实时 DOM */
+  .tutorial-card {
+    position: relative;
+    width: calc(840 * var(--s)); max-width: 92vw;
+    max-height: calc(660 * var(--s));
+    padding: calc(86 * var(--s)) calc(46 * var(--s)) calc(24 * var(--s));
+    background-image:
+      url('../assets/components/popups/popup-titlebar.png'),
+      url('../assets/components/popups/popup-deco.png'),
+      url('../assets/components/popups/popup-plate.png');
+    background-size: 100% auto, 100% 100%, 100% 100%;
+    background-position: top center, center, center;
+    background-repeat: no-repeat;
+    border-radius: calc(10 * var(--s));
+    box-shadow: 0 calc(18 * var(--s)) calc(48 * var(--s)) rgba(6,20,50,.45);
+    color: #1b3a6b; font-family: var(--font-popup-text);
+    display: flex; flex-direction: column; gap: calc(14 * var(--s));
+  }
+  .tutorial-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    text-align: left; font-size: calc(19 * var(--s)); line-height: 1.6; color: #20395f;
+  }
+  .tutorial-body p { margin: 0 0 calc(8 * var(--s)); }
+  #btn-tutorial-close {
+    align-self: center; flex: 0 0 auto;
+    width: calc(180 * var(--s)); height: calc(56 * var(--s));
+    border: 0; border-radius: calc(28 * var(--s));
+    background: url('../assets/btn-blue.png') center / 100% 100% no-repeat;
+    color: #fff; font: 700 calc(22 * var(--s)) var(--font-popup-text);
+    text-shadow: 0 calc(1 * var(--s)) calc(2 * var(--s)) rgba(0,0,0,.45);
   }
   .lobby-detail::before {
     content: 'i'; display: inline-block; margin-right: calc(6 * var(--s));

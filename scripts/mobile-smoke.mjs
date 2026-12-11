@@ -753,7 +753,7 @@ test('技能选择界面放大、约战广场三列房间卡片与图4工具栏�
   const html = read('index.html');
   const ui = read('js/ui.js');
   // 宽扁浮层：1240×286，卡片 586×170，文字同步缩小
-  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?max-height: calc\(380 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-pick-panel h2 \{[\s\S]*?font-size: calc\(40 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(385 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-offer-card \.gname \{ font-size: calc\(22 \* var\(--s\)\)/);
@@ -802,17 +802,21 @@ test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   assert.match(ui, /export function renderSkillPick\(state, ui\) \{[\s\S]{0,120}?不再切全屏/);
   assert.doesNotMatch(ui, /export function renderSkillPick[\s\S]{0,120}?showScreen\('skill-pick'\)/);
   assert.match(theme, /\.skill-pick-screen \{[\s\S]*?pointer-events: none;/);
-  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?height: calc\(286 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-panel \{[\s\S]*?width: calc\(1240 \* var\(--s\)\)[\s\S]*?max-height: calc\(380 \* var\(--s\)\)/);
   assert.match(theme, /\.skill-offer-card \{[\s\S]*?width: calc\(385 \* var\(--s\)\)[\s\S]*?min-height: calc\(170 \* var\(--s\)\)/);
   // 弹窗顶边贴页面最顶部；闹钟换成小鸡计时器并放到弹窗下方居中空白带
   assert.match(theme, /\.skill-pick-panel \{[\s\S]*?top: 0; left: 50%;/);
   assert.match(theme, /top: calc\(390 \* var\(--s\)\);[\s\S]{0,320}?timer-real\.png/);
-  // 三选一、状态文案上移到弹窗上部、选技能时隐藏出牌按钮
+  // 三选一、状态文案回到三张卡下方中间、选技能时隐藏出牌按钮
   assert.match(read('js/skills/catalog.js'), /shuffleIds\(picked, rng\)\.slice\(0, 3\)/);
   assert.match(theme, /width: calc\(385 \* var\(--s\)\)/);
-  assert.match(theme, /\.skill-pick-status \{[\s\S]*?position: absolute;[\s\S]*?top: calc\(56 \* var\(--s\)\)/);
-  // 标题(2..54) / 副标题·状态(56..76) / 卡片(80..250) 三条互不重叠
-  assert.match(theme, /padding: calc\(80 \* var\(--s\)\) calc\(24 \* var\(--s\)\) calc\(12 \* var\(--s\)\)/);
+  assert.match(theme, /\.skill-pick-status \{[\s\S]*?text-align: center; white-space: nowrap;/);
+  assert.doesNotMatch(theme, /\.skill-pick-status \{[\s\S]{0,160}?position: absolute/);
+  // 标题(2..54) / 副标题(56..76) / 独立滚动内容区(80..) 互不重叠；长描述时面板自适应
+  assert.match(theme, /padding: calc\(80 \* var\(--s\)\) calc\(24 \* var\(--s\)\) calc\(16 \* var\(--s\)\)/);
+  assert.match(html, /<div class="skill-pick-scroll">/);
+  assert.match(theme, /\.skill-pick-scroll \{[\s\S]*?overflow-y: auto/);
+  assert.match(theme, /\.skill-offer-card \{[\s\S]*?height: auto;/);
   assert.match(uiSrc, /\$\('#btn-play'\)\.classList\.toggle\('hidden', state\.phase !== PHASE\.PLAY \|\| !isMine\)/);
   // 按住查看按钮、5 秒预览、预览顺延都已撤掉，计时回到 30 秒
   assert.doesNotMatch(html, /btn-hold-table/);
@@ -826,6 +830,24 @@ test('先发牌再选技能，牌桌上方用宽扁浮层边看边选', () => {
   assert.doesNotMatch(html, /id="screen-skill-pick" class="screen /);
   assert.match(main, /\$\('#screen-skill-pick'\)\?\.classList\.toggle\('hidden', state\.phase !== PHASE\.SKILL_PICK\)/);
   assert.match(main, /function refreshLobby\(\) \{[\s\S]{0,120}?\$\('#screen-skill-pick'\)\?\.classList\.add\('hidden'\)/);
+});
+
+test('大厅「详情」右方有玩法教学入口，icon + 实时文字与弹窗', () => {
+  const theme = read('css/figma-theme.css'), main = read('js/main.js');
+  assert.match(html, /<button class="lobby-tutorial" id="btn-tutorial"/);
+  assert.match(html, /assets\/components\/icon-tutorial\.png/);
+  assert.match(html, /<span>玩法教学<\/span>/);
+  assert.match(html, /id="tutorial-panel" class="skill-modal hidden"/);
+  assert.match(html, /id="btn-tutorial-close"/);
+  assert.match(main, /\$\('#btn-tutorial'\)\?\.addEventListener\('click'/);
+  assert.match(main, /\$\('#btn-tutorial-close'\)\?\.addEventListener\('click'/);
+  assert.match(theme, /\.lobby-tutorial \{[\s\S]*?display: inline-flex/);
+  assert.match(theme, /\.tutorial-card \{[\s\S]*?popup-plate\.png/);
+  assert.match(theme, /\.tutorial-body \{[\s\S]*?overflow-y: auto/);
+  // 教学 icon 为 Figma 598:5561 导出的透明 PNG
+  const b = fs.readFileSync(path.join(ROOT, 'assets/components/icon-tutorial.png'));
+  assert.equal(b.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(b[25], 6, '必须是 RGBA');
 });
 
 test('主提示框消息变化时淡入、2 秒后淡出，进贡阶段保持常驻', () => {

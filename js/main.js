@@ -469,6 +469,13 @@ function dissolveRoom() {
 /* ---------- Buttons ---------- */
 
 function wire() {
+  // 大厅顶栏「详情」右方的玩法教学入口
+  $('#btn-tutorial')?.addEventListener('click', () => $('#tutorial-panel')?.classList.remove('hidden'));
+  $('#btn-tutorial-close')?.addEventListener('click', () => $('#tutorial-panel')?.classList.add('hidden'));
+  $('#tutorial-panel')?.addEventListener('click', (e) => {
+    if (e.target.id === 'tutorial-panel') e.currentTarget.classList.add('hidden');
+  });
+
   $('#btn-create').onclick = () => {
     syncPlayerName();
     if (net.connected) net.createRoom('A');

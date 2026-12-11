@@ -22,6 +22,9 @@
           <h1>约战广场</h1>
           <span class="sub">私人房仅供娱乐,请勿做他用</span>
           <button class="lobby-detail" type="button" title="详情">详情</button>
+          <button class="lobby-tutorial" id="btn-tutorial" type="button" title="玩法教学">
+            <img src="assets/components/icon-tutorial.png" alt="" /><span>玩法教学</span>
+          </button>
         </div>
         <div class="lobby-header-actions">
           <span><span id="net-status" class="status-dot off"></span>联机</span>
@@ -67,11 +70,31 @@
       <div class="skill-pick-panel">
         <h2>选择技能组</h2>
         <p class="skill-pick-sub">9组随机抽8组 · 每人从3组中选1组 · 已发牌，四人都选完后开始对局</p>
-        <div class="skill-pick-timer" id="skill-pick-timer">30</div>
-        <div class="skill-offer-row" id="skill-offer-row"></div>
-        <div class="skill-pick-status" id="skill-pick-status"></div>
+        <!-- 内容区独立：卡片描述变长时面板跟着增高，超过上限只在这里滚动，
+             状态文案始终排在三张卡下方的中间，不会与其他区域重叠。 -->
+        <div class="skill-pick-scroll">
+          <div class="skill-offer-row" id="skill-offer-row"></div>
+          <div class="skill-pick-status" id="skill-pick-status"></div>
+        </div>
       </div>
+      <div class="skill-pick-timer" id="skill-pick-timer">30</div>
     </section>
+
+    <!-- 玩法教学入口（大厅顶栏「详情」右方）：icon 为 Figma 598:5561，文字全部实时 DOM -->
+    <div id="tutorial-panel" class="skill-modal hidden">
+      <div class="tutorial-card">
+        <div class="skill-modal-title">玩法教学</div>
+        <div class="tutorial-body">
+          <p>1. 四人一桌，对家为队友；每人发 27 张牌。</p>
+          <p>2. 开局先发牌，再从 3 组技能中挑 1 组；四家都选完才开始出牌。</p>
+          <p>3. 牌型：单张、对子、三张、三带二、顺子、三连对、钢板、炸弹、同花顺、王炸。</p>
+          <p>4. 压牌要同牌型且更大；其余三家都要不起则本圈结束，头游出完后由对家接风。</p>
+          <p>5. 计分按国标：双上 3 分、头游＋三游 2 分、头游＋末游 1 分，同队两人同分。</p>
+          <p>6. 工具栏可「一键理」整理手牌、「自主理」把选中的牌组成牌型、「恢复」拆回单牌。</p>
+        </div>
+        <button class="btn btn-blue" id="btn-tutorial-close">关闭</button>
+      </div>
+    </div>
 
     <!-- TABLE -->
     <section id="screen-table" class="screen table-screen hidden">
